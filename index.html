@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 03/12 v505</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 03/12 v506</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -10088,10 +10088,9 @@ async function guardarModEntrega(id, anular){
   }
   const lineas = ch.map(c => `${c.d.articulo}${c.d.orden ? ' (' + c.d.orden + ')' : ''}: buenas ${+c.d.buenas || 0} → ${c.n.buenas}${c.n.falladas !== (+c.d.falladas || 0) ? `, falladas ${+c.d.falladas || 0} → ${c.n.falladas}` : ''}${c.n.faltantes !== (+c.d.faltantes || 0) ? `, no entrega ${+c.d.faltantes || 0} → ${c.n.faltantes}` : ''}`);
   if(!await dsConfirm((anular ? `Anular la entrega de ${x.taller}` : `Guardar los cambios de la entrega de ${x.taller}`) + '\n\n' + lineas.join('\n') + '\n\nSe ajustan las órdenes y el stock.' + (x.liquidacion ? '\nLa factura de compra del taller no se toca: corríjala a mano.' : ''))) return;
-  const cerradas = [...porOT.values()].map(g => g.o).filter(o => o.cerrada);
-  const reabrir = cerradas.length ? await dsConfirm(`${cerradas.map(o => o.numero).join(', ')} ${cerradas.length > 1 ? 'están cerradas' : 'está cerrada'}: lo que no llegó cuenta como merma, no como tela pendiente.
-
-¿${cerradas.length > 1 ? 'Reabrirlas' : 'Reabrirla'} para que vuelva a figurar pendiente?`) : false;
+  // si vuelven unidades a pendiente en una orden cerrada, se reabre sola: si no, lo que vuelve contaria como merma y no como tela que debe el taller
+  const cerradas = [...porOT.values()].filter(g => g.o.cerrada && g.cs.some(c => c.db < 0 || c.df < 0)).map(g => g.o);
+  const reabrir = cerradas.length > 0;
   try{
     const ahora = new Date().toISOString(), por = (firebase.auth().currentUser || {}).email || '';
     if(reabrir) for(const o of cerradas) await reabrirOT(o);
@@ -10117,7 +10116,7 @@ async function guardarModEntrega(id, anular){
       x.detalle = detalle; x.modificaciones = hist;
     }
     heModCerrar(); renderHistorialEntregas();
-    alert(anular ? 'Entrega anulada: órdenes y stock quedaron como antes de cargarla.' : 'Entrega corregida: órdenes y stock ajustados.');
+    alert((anular ? 'Entrega anulada: órdenes y stock quedaron como antes de cargarla.' : 'Entrega corregida: órdenes y stock ajustados.') + (reabrir ? ' ' + cerradas.map(o => o.numero).join(', ') + (cerradas.length > 1 ? ' estaban cerradas y se reabrieron' : ' estaba cerrada y se reabrió') + ': lo que no llegó vuelve a figurar pendiente.' : ''));
   } catch(e){ err.textContent = 'No se pudo guardar: ' + e.message + ' — revise la entrega antes de reintentar.'; err.style.display = 'block'; }
 }
 
@@ -16663,6 +16662,7 @@ async function cargarHistorialOT(){
   try{
     const snap = await db.collection('ordenes_trabajo').orderBy('fecha', 'desc').get();
     historialOT = snap.docs.map(d => ({ _docId: d.id, ...d.data() }));
+    try{ await arregloReabrirAnuladas(); } catch(e){ console.error('arreglo', e); }
   } catch(e){
     console.error('Error cargando el historial de ordenes de trabajo:', e);
     historialOT = historialOT || [];
@@ -16754,6 +16754,17 @@ async function abrirHistorialOT(){
   renderHistorialOT('');
 }
 
+// arreglo unico (v506): orden que quedo cerrada cuando se anulo su entrega antes de que la anulacion la reabriera
+async function arregloReabrirAnuladas(){
+  if(typeof esDueno !== 'function' || !esDueno()) return;
+  const o = (historialOT || []).find(x => x.numero === 'OT-PEVERELLIN-0005');
+  if(!o || !o.cerrada) return;
+  const ref = db.collection('config').doc('arreglos'), d = await ref.get();
+  if(d.exists && d.data().reabrirPeverellin0005) return;
+  const llego = (o.renglones || []).reduce((a, r) => a + (+r.entregado || 0) + (+r.fallados || 0), 0);
+  if(llego === 0) await reabrirOT(o);
+  await ref.set({ reabrirPeverellin0005: new Date().toISOString() }, { merge: true });
+}
 // reabrir una orden cerrada (y su partida de tela si estaba cerrada): lo que no llego vuelve a figurar pendiente y como tela que debe el taller
 async function reabrirOT(o){
   const FV = firebase.firestore.FieldValue;
@@ -23694,7 +23705,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-03-v505';
+const APP_VERSION = '2026-12-03-v506';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
