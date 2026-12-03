@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 03/12 v506</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 03/12 v507</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -6840,108 +6840,126 @@ async function abrirIngresoTaller(){
   document.getElementById('it-nota').value = '';
   renderIngresoTaller();
 }
-let itExtra = {}; // docId -> [{ sku, articulo, consumo } | null]: productos entregados que no estaban en la orden
+// ===== Entregas del taller por producto: lo entregado se descuenta de las ordenes abiertas del taller, primero la mas vieja =====
+let itExtra = []; // productos no pedidos de esta entrega: [{ sku, articulo, consumo, skuTela } | null]
+let itFilas = []; // productos pendientes del taller: [{ key, articulo, sku, tg: [{ o, i, pend }] }]
+function itOrdsTaller(t){ return (historialOT || []).filter(o => o.taller === t && !o.cerrada).sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || ''))); }
+function itClave(r){ return r.sku ? 'S:' + String(r.sku).toUpperCase() : 'A:' + normBusqueda(r.articulo || ''); }
+function itFechaCorta(f){ const d = new Date(f); return isNaN(d) ? '' : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }); }
 function renderIngresoTaller(){
-  itExtra = {};
+  itExtra = [];
   const fe = document.getElementById('it-fecha'); if(fe && !fe.value) fe.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const t = document.getElementById('it-taller').value;
   const cont = document.getElementById('it-lista');
-  if(!t){ cont.innerHTML = ''; return; }
-  const ords = (historialOT || []).filter(o => o.taller === t && !o.cerrada && (o.renglones || []).some(r => pendienteRenglon(r) > 0));
-  if(!ords.length){ cont.innerHTML = '<p class="empty-msg">Este taller no tiene nada pendiente de entregar.</p>'; return; }
-  const metrosPend = ords.reduce((s, o) => s + (o.renglones || []).reduce((a, r) => a + pendienteRenglon(r) * (+r.consumo || 0), 0), 0);
-  cont.innerHTML = `<p class="note" style="margin:0 0 8px;">Pendiente en ${escaparHtml(t)}: ≈ ${fmtCm(Math.round(metrosPend))} m de tela por fabricar.</p><button type="button" class="btn-mini" style="margin-bottom:8px;" onclick="entregoTodoTaller()">✓ Entregó todo lo pendiente</button>` + ords.map(o => `
+  if(!t){ cont.innerHTML = ''; itFilas = []; return; }
+  const M = new Map();
+  itOrdsTaller(t).forEach(o => (o.renglones || []).forEach((r, i) => { const p = pendienteRenglon(r); if(p <= 0) return; const k = itClave(r);
+    const g = M.get(k) || { key: k, articulo: r.articulo, sku: r.sku || '', tg: [] }; g.tg.push({ o, i, pend: p }); M.set(k, g); }));
+  itFilas = [...M.values()];
+  if(!itFilas.length){ cont.innerHTML = '<p class="empty-msg">Este taller no tiene nada pendiente de entregar.</p>'; return; }
+  const metrosPend = itFilas.reduce((s, g) => s + g.tg.reduce((a, x) => a + x.pend * (+x.o.renglones[x.i].consumo || 0), 0), 0);
+  const nOrd = new Set(itFilas.flatMap(g => g.tg.map(x => x.o._docId))).size;
+  const inp = (c, k) => `<input type="number" min="0" class="${c}" data-k="${k}" style="width:70px;" oninput="itPlanPintar()">`;
+  cont.innerHTML = `<p class="note" style="margin:0 0 8px;">Pendiente en ${escaparHtml(t)}: ≈ ${fmtCm(Math.round(metrosPend))} m de tela por fabricar · ${nOrd} ${nOrd === 1 ? 'orden' : 'órdenes'}. Cargue lo que entregó <b>por producto</b>: se descuenta solo de las órdenes, primero de la más vieja.</p><button type="button" class="btn-mini" style="margin-bottom:8px;" onclick="entregoTodoTaller()">✓ Entregó todo lo pendiente</button>
     <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;">
-      <b>${escaparHtml(o.numero)}</b> <span class="note">· ${escaparHtml(o.skuTela || '')}</span>
-      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;margin-top:6px;">
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;">
         <thead><tr style="color:#8A8072;font-size:0.78rem;"><th style="text-align:left;padding:4px;">Producto</th><th style="padding:4px;">Pendiente</th><th style="padding:4px;">Buenas</th><th style="padding:4px;">Falladas</th><th style="padding:4px;" title="Unidades que el taller no va a entregar (merma, faltó tela)">No las entrega</th></tr></thead>
-        <tbody>${(o.renglones || []).map((r, i) => pendienteRenglon(r) > 0 ? `<tr style="border-top:1px solid var(--line);">
-          <td style="padding:4px;">${escaparHtml(r.articulo)}${r.sku ? `<br><span class="note" style="font-size:0.72rem;">${escaparHtml(r.sku)}</span>` : ''}</td>
-          <td style="padding:4px;text-align:center;font-weight:700;">${pendienteRenglon(r)}<div class="it-mas" data-o="${o._docId}" data-i="${i}" style="font-size:.7rem;font-weight:600;color:#9A7B12;"></div></td>
-          <td style="padding:4px;text-align:center;white-space:nowrap;"><input type="number" min="0" class="it-b" data-o="${o._docId}" data-i="${i}" style="width:70px;" oninput="itBalance('${o._docId}')"> <button type="button" class="btn-mini" title="Entregó todo lo pendiente" onclick="entregoTodoRenglon('${o._docId}', ${i})">✓ todo</button></td>
-          <td style="padding:4px;text-align:center;"><input type="number" min="0" class="it-f" data-o="${o._docId}" data-i="${i}" style="width:70px;" oninput="itBalance('${o._docId}')"></td>
-          <td style="padding:4px;text-align:center;white-space:nowrap;"><input type="number" min="0" class="it-x" data-o="${o._docId}" data-i="${i}" style="width:70px;" oninput="itBalance('${o._docId}')"> <button type="button" class="btn-mini" title="No entrega el resto pendiente" onclick="noEntregaResto('${o._docId}', ${i})">✗ resto</button></td></tr>` : '').join('')}</tbody>
+        <tbody id="it-tbody">${itFilas.map((g, k) => `<tr style="border-top:1px solid var(--line);">
+          <td style="padding:4px;">${escaparHtml(g.articulo)}${g.sku ? ` <span class="note" style="font-size:0.72rem;">${escaparHtml(g.sku)}</span>` : ''}<div style="font-size:0.72rem;color:#8A8072;">${g.tg.map(x => `${escaparHtml(x.o.numero)} (${itFechaCorta(x.o.fecha)}): ${x.pend}`).join(' · ')}</div></td>
+          <td style="padding:4px;text-align:center;font-weight:700;">${g.tg.reduce((s, x) => s + x.pend, 0)}</td>
+          <td style="padding:4px;text-align:center;white-space:nowrap;">${inp('it-b', k)} <button type="button" class="btn-mini" title="Entregó todo lo pendiente" onclick="entregoTodoRenglon(${k})">✓ todo</button></td>
+          <td style="padding:4px;text-align:center;">${inp('it-f', k)}</td>
+          <td style="padding:4px;text-align:center;white-space:nowrap;">${inp('it-x', k)} <button type="button" class="btn-mini" title="No entrega el resto pendiente" onclick="noEntregaResto(${k})">✗ resto</button></td></tr>`).join('')}</tbody>
       </table></div>
-      <div class="it-np" data-o="${o._docId}" style="margin-top:6px;"><button type="button" class="btn-mini" onclick="itNoPedido('${o._docId}')">+ Producto no pedido</button></div>
-      <div class="it-bal" data-o="${o._docId}" style="font-size:.84rem;margin-top:6px;"></div>
-    </div>`).join('') + `<datalist id="it-np-dl">${itSkusConocidos().map(x => `<option value="${escapeAttr(x.sku + ' — ' + x.articulo)}"></option>`).join('')}</datalist>`;
-  ords.forEach(o => itBalance(o._docId));
+      <div id="it-np" style="margin-top:6px;"><button type="button" class="btn-mini" onclick="itNoPedido()">+ Producto no pedido</button></div>
+      <div id="it-plan" style="font-size:.84rem;margin-top:8px;"></div>
+    </div><datalist id="it-np-dl">${itSkusConocidos().map(x => `<option value="${escapeAttr(x.sku + ' — ' + x.articulo)}"></option>`).join('')}</datalist>`;
+  itPlanPintar();
 }
-// balance de tela de la orden con lo que se esta cargando: usado = (buenas + falladas) x metros por unidad; lo que falta entregar se descuenta a su consumo
+// reparte lo entregado de un producto entre sus ordenes (ya ordenadas de la mas vieja a la mas nueva); lo entregado de mas va a la mas nueva
+function itRepartir(tg, b, f, x){
+  const out = tg.map(t => ({ o: t.o, i: t.i, pend: t.pend, b: 0, f: 0, x: 0 })), q = { b, f, x };
+  out.forEach(a => { let cap = a.pend; ['b', 'f', 'x'].forEach(k => { const n = Math.min(cap, q[k]); a[k] += n; q[k] -= n; cap -= n; }); });
+  if(out.length){ const u = out[out.length - 1]; u.b += q.b; u.f += q.f; } // "no las entrega" de mas no se registra
+  return out.filter(a => a.b || a.f || a.x);
+}
+function itVal(c, k){ const e = document.querySelector(`.${c}[data-k="${k}"]`); return Math.max(0, parseInt(e && e.value, 10) || 0); }
+// plan de la entrega: por orden, que renglones bajan y cuanto; productos no pedidos; balance de tela de cada orden
+function itPlan(){
+  const t = document.getElementById('it-taller').value, ords = itOrdsTaller(t), map = new Map(), lineas = [], mas = [];
+  const g0 = o => { let g = map.get(o._docId); if(!g){ g = { o, items: [], extras: [] }; map.set(o._docId, g); } return g; };
+  itFilas.forEach((g, k) => { const b = itVal('it-b', k), f = itVal('it-f', k), x = itVal('it-x', k); if(!b && !f && !x) return;
+    const tot = g.tg.reduce((s, z) => s + z.pend, 0); if(b + f > tot) mas.push(`${g.articulo}: quedan ${tot} pendientes y está cargando ${b + f}.`);
+    const rep = itRepartir(g.tg, b, f, x);
+    rep.forEach(a => g0(a.o).items.push({ i: a.i, b: a.b, f: a.f, x: a.x }));
+    lineas.push(`<b>${escaparHtml(g.articulo)}</b>: ` + rep.map(a => { const q = a.b + a.f + a.x, queda = a.pend - q; return `${q} de ${escaparHtml(a.o.numero)} (${queda > 0 ? 'quedan ' + queda : queda < 0 ? (-queda) + ' más de lo pedido' : 'completa'})`; }).join(' + ')); });
+  let error = '';
+  itExtra.forEach((e, j) => { if(!e) return; const b = Math.max(0, parseInt((document.querySelector(`.it-nb[data-j="${j}"]`) || {}).value, 10) || 0), f = Math.max(0, parseInt((document.querySelector(`.it-nf[data-j="${j}"]`) || {}).value, 10) || 0); if(!b && !f) return;
+    const dest = [...ords].reverse().find(o => e.skuTela && o.skuTela === e.skuTela) || ords[ords.length - 1];
+    if(!dest){ error = `No hay ninguna orden abierta de ${t} para anotar ${e.articulo}.`; return; }
+    g0(dest).extras.push({ e, b, f }); lineas.push(`<b>${escaparHtml(e.articulo)}</b> (no pedido): ${b + f} → ${escaparHtml(dest.numero)}`); });
+  map.forEach(g => { const o = g.o, T = parseFloat(o.metrosTotales) || 0; let usPrev = 0, usHoy = 0;
+    (o.renglones || []).forEach(r => usPrev += ((+r.entregado || 0) + (+r.fallados || 0)) * (+r.consumo || 0));
+    g.items.forEach(c => usHoy += (c.b + c.f) * (+o.renglones[c.i].consumo || 0)); g.extras.forEach(c => usHoy += (c.b + c.f) * c.e.consumo);
+    g.unidades = g.items.reduce((s, c) => s + c.b + c.f, 0) + g.extras.reduce((s, c) => s + c.b + c.f, 0);
+    if(T){ g.us = Math.round(usHoy * 100) / 100; g.bal = Math.round((T - usPrev - usHoy) * 100) / 100; } });
+  return { map, lineas, mas, error };
+}
+function itPlanPintar(){ const box = document.getElementById('it-plan'); if(!box) return; const P = itPlan();
+  if(!P.lineas.length){ box.innerHTML = ''; return; }
+  const r2 = v => fmtCm(Math.round(Math.abs(v) * 100) / 100);
+  const tela = [...P.map.values()].filter(g => g.bal != null).map(g => `${escaparHtml(g.o.numero)} · tela ${escaparHtml(g.o.skuTela || '')}: ${Math.abs(g.bal) < 0.05 ? '<b style="color:#2F7A47;">cierra justo</b>' : g.bal > 0 ? `<b style="color:#2F7A47;">sobran ${r2(g.bal)} m</b>` : `<b style="color:#A6432F;">faltan ${r2(g.bal)} m</b>`} <span class="note" style="margin:0;">(usó ${r2(g.us)} m en esta entrega)</span>`);
+  box.innerHTML = `<div style="background:#FAF8F5;border:1px solid var(--line);border-radius:10px;padding:8px 10px;"><b>Se descuenta así:</b><br>${P.lineas.join('<br>')}${tela.length ? '<div style="margin-top:6px;">' + tela.join('<br>') + '</div>' : ''}${P.error ? `<div style="color:#A6432F;margin-top:4px;">${escaparHtml(P.error)}</div>` : ''}</div>`; }
 // SKU que ya se fabricaron en algun taller: { sku, articulo, consumo, skuTela } (el mas reciente primero)
 function itSkusConocidos(){ const m = new Map();
   [...(historialOT || [])].sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).forEach(o => (o.renglones || []).forEach(r => { if(r.sku && !m.has(r.sku)) m.set(r.sku, { sku: r.sku, articulo: r.articulo || r.sku, consumo: +r.consumo || 0, skuTela: o.skuTela || '' }); }));
   return [...m.values()].sort((a, b) => a.sku.localeCompare(b.sku)); }
-function itNoPedido(id){ const box = document.querySelector(`.it-np[data-o="${id}"]`); if(!box) return;
-  box.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><input type="text" list="it-np-dl" class="it-np-in" placeholder="SKU o nombre (ej: ARE10G)" style="flex:1;min-width:200px;text-transform:uppercase;" onkeydown="if(event.key==='Enter'){event.preventDefault();itNoPedidoAgregar('${id}')}"><button type="button" class="btn-mini" onclick="itNoPedidoAgregar('${id}')">Agregar</button><button type="button" class="btn-mini" onclick="itNoPedidoCerrar('${id}')">Cancelar</button></div><div style="font-size:.78rem;color:#8A8072;margin-top:3px;">Elija el SKU y cargue cuántas entregó: queda en la orden como "no pedido".</div>`;
+function itNoPedido(){ const box = document.getElementById('it-np'); if(!box) return;
+  box.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><input type="text" list="it-np-dl" class="it-np-in" placeholder="SKU o nombre (ej: ARE10G)" style="flex:1;min-width:200px;text-transform:uppercase;" onkeydown="if(event.key==='Enter'){event.preventDefault();itNoPedidoAgregar()}"><button type="button" class="btn-mini" onclick="itNoPedidoAgregar()">Agregar</button><button type="button" class="btn-mini" onclick="itNoPedidoCerrar()">Cancelar</button></div><div style="font-size:.78rem;color:#8A8072;margin-top:3px;">Elija el SKU y cargue cuántas entregó: queda como "no pedido" en la orden más nueva de esa tela.</div>`;
   box.querySelector('input').focus(); }
-function itNoPedidoCerrar(id){ const box = document.querySelector(`.it-np[data-o="${id}"]`); if(box) box.innerHTML = `<button type="button" class="btn-mini" onclick="itNoPedido('${id}')">+ Producto no pedido</button>`; }
-async function itNoPedidoAgregar(id){
-  const o = (historialOT || []).find(x => x._docId === id), box = document.querySelector(`.it-np[data-o="${id}"]`); if(!o || !box) return;
+function itNoPedidoCerrar(){ const box = document.getElementById('it-np'); if(box) box.innerHTML = `<button type="button" class="btn-mini" onclick="itNoPedido()">+ Producto no pedido</button>`; }
+async function itNoPedidoAgregar(){
+  const box = document.getElementById('it-np'), t = document.getElementById('it-taller').value; if(!box) return;
   const v = (box.querySelector('input').value || '').trim(); if(!v) return;
   const sku = v.split(' — ')[0].trim().toUpperCase(), L = itSkusConocidos();
   let k = L.find(x => x.sku.toUpperCase() === sku);
   if(!k){ const q = normBusqueda(v); const c = L.filter(x => normBusqueda(x.sku + ' ' + x.articulo).includes(q)); if(c.length === 1) k = c[0]; }
   const pr = !k && typeof buscarProductoPorSku === 'function' ? buscarProductoPorSku(sku) : null;
   if(!k && !pr){ alert(`No encontré "${v}". Escriba el SKU exacto o elija uno de la lista.`); return; }
-  if((o.renglones || []).some(r => (r.sku || '').toUpperCase() === (k ? k.sku : sku).toUpperCase()) || (itExtra[id] || []).some(e => e && e.sku.toUpperCase() === (k ? k.sku : sku).toUpperCase())){ alert('Ese producto ya está en esta orden: cárguelo en su renglón.'); return; }
-  const ex = { sku: k ? k.sku : sku, articulo: k ? k.articulo : (pr.producto && pr.producto.nombre) || sku, consumo: k ? k.consumo : 0 };
+  const S = (k ? k.sku : sku).toUpperCase();
+  if(itFilas.some(g => g.sku.toUpperCase() === S) || itExtra.some(e => e && e.sku.toUpperCase() === S)){ alert('Ese producto ya está pendiente en este taller: cárguelo en su renglón.'); return; }
+  const ex = { sku: k ? k.sku : sku, articulo: k ? k.articulo : (pr.producto && pr.producto.nombre) || sku, consumo: k ? k.consumo : 0, skuTela: k ? k.skuTela : '' };
   if(!(ex.consumo > 0)){ const r = prompt(`¿Cuántos metros de tela usa cada unidad de ${ex.articulo} (${ex.sku})?\nSe usa para el balance de tela.`, ''); if(r == null) return; const n = numAr(r); if(!(n > 0)){ alert('Escriba los metros por unidad, por ejemplo 0,7.'); return; } ex.consumo = n; }
-  if(k && k.skuTela && o.skuTela && k.skuTela !== o.skuTela && !await dsConfirm(`${ex.sku} se fabricó antes con la tela ${k.skuTela} y esta orden es de ${o.skuTela}. ¿Lo agrego igual a esta orden?`)) return;
-  const arr = itExtra[id] = itExtra[id] || []; const j = arr.length; arr.push(ex);
-  const tb = box.closest('div[style*="border:1px solid"]').querySelector('tbody');
-  tb.insertAdjacentHTML('beforeend', `<tr class="it-np-row" data-o="${id}" data-j="${j}" style="border-top:1px solid var(--line);background:#FFFBEA;">
-    <td style="padding:4px;">${escaparHtml(ex.articulo)}<br><span class="note" style="font-size:0.72rem;">${escaparHtml(ex.sku)} · <b style="color:#9A7B12;">no pedido</b></span></td>
+  const telas = [...new Set(itOrdsTaller(t).map(o => o.skuTela).filter(Boolean))];
+  if(ex.skuTela && telas.length && !telas.includes(ex.skuTela) && !await dsConfirm(`${ex.sku} se fabricó antes con la tela ${ex.skuTela} y ${t} no tiene órdenes abiertas de esa tela. ¿Lo agrego igual (a la orden más nueva)?`)) return;
+  if(ex.skuTela && !telas.includes(ex.skuTela)) ex.skuTela = '';
+  const j = itExtra.length; itExtra.push(ex);
+  document.getElementById('it-tbody').insertAdjacentHTML('beforeend', `<tr class="it-np-row" data-j="${j}" style="border-top:1px solid var(--line);background:#FFFBEA;">
+    <td style="padding:4px;">${escaparHtml(ex.articulo)} <span class="note" style="font-size:0.72rem;">${escaparHtml(ex.sku)} · <b style="color:#9A7B12;">no pedido</b></span></td>
     <td style="padding:4px;text-align:center;color:#8A8072;">0</td>
-    <td style="padding:4px;text-align:center;white-space:nowrap;"><input type="number" min="0" class="it-b" data-o="${id}" data-i="n${j}" style="width:70px;" oninput="itBalance('${id}')"> <a href="#" style="font-size:.75rem;" onclick="event.preventDefault();itNoPedidoQuitar('${id}', ${j})">quitar</a></td>
-    <td style="padding:4px;text-align:center;"><input type="number" min="0" class="it-f" data-o="${id}" data-i="n${j}" style="width:70px;" oninput="itBalance('${id}')"></td><td></td></tr>`);
-  itNoPedidoCerrar(id); const inp = tb.querySelector(`.it-b[data-i="n${j}"]`); if(inp) inp.focus(); itBalance(id);
+    <td style="padding:4px;text-align:center;white-space:nowrap;"><input type="number" min="0" class="it-nb" data-j="${j}" style="width:70px;" oninput="itPlanPintar()"> <a href="#" style="font-size:.75rem;" onclick="event.preventDefault();itNoPedidoQuitar(${j})">quitar</a></td>
+    <td style="padding:4px;text-align:center;"><input type="number" min="0" class="it-nf" data-j="${j}" style="width:70px;" oninput="itPlanPintar()"></td><td></td></tr>`);
+  itNoPedidoCerrar(); const inp = document.querySelector(`.it-nb[data-j="${j}"]`); if(inp) inp.focus(); itPlanPintar();
 }
-function itNoPedidoQuitar(id, j){ if(itExtra[id]) itExtra[id][j] = null; const tr = document.querySelector(`.it-np-row[data-o="${id}"][data-j="${j}"]`); if(tr) tr.remove(); itBalance(id); }
-function itBalance(id){ const o = (historialOT || []).find(x => x._docId === id), box = document.querySelector(`.it-bal[data-o="${id}"]`); if(!o || !box) return;
-  const val = (c, i) => { const e = document.querySelector(`.${c}[data-o="${id}"][data-i="${i}"]`); return Math.max(0, parseInt(e && e.value, 10) || 0); };
-  const T = parseFloat(o.metrosTotales) || 0, R = o.renglones || []; let usPrev = 0, usHoy = 0, falta = 0; const det = [];
-  R.forEach((r, i) => { const c = +r.consumo || 0, pend = pendienteRenglon(r), b = val('it-b', i), f = val('it-f', i), x = val('it-x', i), hoy = b + f;
-    usPrev += ((+r.entregado || 0) + (+r.fallados || 0)) * c; usHoy += hoy * c; falta += Math.max(0, pend - hoy - x) * c;
-    if(hoy && c) det.push(`${hoy} × ${fmtMetros(c)} m`);
-    const m = document.querySelector(`.it-mas[data-o="${id}"][data-i="${i}"]`); if(m) m.textContent = hoy + x > pend ? `+${hoy + x - pend} más de lo pedido` : (hoy && hoy < pend && !x ? `faltan ${pend - hoy}` : ''); });
-  (itExtra[id] || []).forEach((e, j) => { if(!e) return; const hoy = val('it-b', 'n' + j) + val('it-f', 'n' + j); usHoy += hoy * e.consumo; if(hoy) det.push(`${hoy} × ${fmtMetros(e.consumo)} m (no pedido)`); });
-  if(!T){ box.innerHTML = ''; return; }
-  // solo lo entregado: si compenso con otro producto, el balance lo refleja sin contar lo pendiente
-  const usado = usPrev + usHoy, bal = T - usado, r2 = v => fmtCm(Math.round(Math.abs(v) * 100) / 100);
-  box.innerHTML = `<div style="background:#FAF8F5;border:1px solid var(--line);border-radius:10px;padding:8px 10px;">Tela de esta orden: <b>${r2(T)} m</b>${usPrev ? ` · ya usados antes: ${r2(usPrev)} m` : ''}<br>Esta entrega: ${det.length ? det.join(' + ') + ' = ' : ''}<b>${r2(usHoy)} m</b> · usó <b>${r2(usado)} de ${r2(T)} m</b><br>`
-    + (Math.abs(bal) < 0.05 ? '<b style="color:#2F7A47;">La tela cierra justo.</b>' : bal > 0 ? `<b style="color:#2F7A47;">Sobran ${r2(bal)} m</b> <span class="note" style="margin:0;">(el taller debería devolverlos)</span>` : `<b style="color:#A6432F;">Faltan ${r2(bal)} m</b> <span class="note" style="margin:0;">(usó más tela de la calculada)</span>`) + '</div>';
-  box.dataset.bal = String(Math.round(bal * 100) / 100); box.dataset.us = String(Math.round(usHoy * 100) / 100); }
+function itNoPedidoQuitar(j){ itExtra[j] = null; const tr = document.querySelector(`.it-np-row[data-j="${j}"]`); if(tr) tr.remove(); itPlanPintar(); }
 async function registrarIngresoTaller(){
   const err = document.getElementById('it-error'); err.style.display = 'none';
   const t = document.getElementById('it-taller').value;
-  const cambios = new Map(); // docId -> [{i, b, f}]
-  document.querySelectorAll('.it-b').forEach(el => {
-    const b = parseInt(el.value, 10) || 0;
-    const fEl = [...document.querySelectorAll('.it-f')].find(x => x.dataset.o === el.dataset.o && x.dataset.i === el.dataset.i);
-    const f = parseInt(fEl && fEl.value, 10) || 0;
-    const xEl = [...document.querySelectorAll('.it-x')].find(x => x.dataset.o === el.dataset.o && x.dataset.i === el.dataset.i);
-    const x = parseInt(xEl && xEl.value, 10) || 0;
-    if(b < 0 || f < 0 || x < 0 || (!b && !f && !x)) return;
-    const arr = cambios.get(el.dataset.o) || []; arr.push(String(el.dataset.i).startsWith('n') ? { n: +el.dataset.i.slice(1), b, f, x: 0 } : { i: +el.dataset.i, b, f, x }); cambios.set(el.dataset.o, arr);
-  });
-  if(!cambios.size){ err.textContent = 'Cargue al menos una cantidad.'; err.style.display = 'block'; return; }
-  // controlar que no se pase de lo pendiente
-  for(const [id, arr] of cambios){
-    const o = historialOT.find(x => x._docId === id);
-    for(const c of arr){ if(c.n != null) continue; const r = o.renglones[c.i]; if(c.b + c.f + c.x > pendienteRenglon(r) && !await dsConfirm(`${r.articulo} (${o.numero}): quedan ${pendienteRenglon(r)} pendientes y está cargando ${c.b + c.f + c.x}. ¿Registrar igual?`)) return; }
-  }
+  const P = itPlan();
+  if(P.error){ err.textContent = P.error; err.style.display = 'block'; return; }
+  if(!P.map.size){ err.textContent = 'Cargue al menos una cantidad.'; err.style.display = 'block'; return; }
+  if(P.mas.length && !await dsConfirm(P.mas.join('\n') + '\n\n¿Registrar igual? Lo que sobra se anota en la orden más nueva.')) return;
   const detalle = [];
   const fv = (document.getElementById('it-fecha') || {}).value;
   const fechaRecepcion = fv ? new Date(fv + 'T' + new Date().toTimeString().slice(0, 8)).toISOString() : new Date().toISOString();
   try{
-    for(const [id, arr] of cambios){
-      const o = historialOT.find(x => x._docId === id);
-      const nuevos = o.renglones.map((r, i) => { const c = arr.find(x => x.n == null && x.i === i); if(!c) return r; detalle.push({ orden: o.numero, articulo: r.articulo, sku: r.sku || '', buenas: c.b, falladas: c.f, faltantes: c.x }); return { ...r, entregado: (r.entregado || 0) + c.b, fallados: (r.fallados || 0) + c.f, faltantes: (r.faltantes || 0) + c.x }; });
-      // productos que entrego sin estar en la orden: se agregan como renglon "no pedido" (0 pedidas)
-      arr.filter(c => c.n != null).forEach(c => { const e = (itExtra[id] || [])[c.n]; if(!e) return; nuevos.push({ articulo: e.articulo, sku: e.sku, cantidad: 0, consumo: e.consumo, metrosConsumidos: 0, entregado: c.b, fallados: c.f, noPedido: true });
-        detalle.push({ orden: o.numero, articulo: e.articulo, sku: e.sku, buenas: c.b, falladas: c.f, faltantes: 0, noPedido: true }); });
-      const bx = document.querySelector(`.it-bal[data-o="${id}"]`), entregas = [...(o.entregas || []), { fecha: fechaRecepcion, unidades: arr.reduce((s, c) => s + c.b + c.f, 0), ...(bx && bx.dataset.bal ? { metrosUsados: +bx.dataset.us, balanceTela: +bx.dataset.bal } : {}) }];
+    for(const [id, g] of P.map){
+      const o = g.o;
+      const nuevos = o.renglones.map((r, i) => { const c = g.items.find(z => z.i === i); if(!c) return r; detalle.push({ orden: o.numero, articulo: r.articulo, sku: r.sku || '', buenas: c.b, falladas: c.f, faltantes: c.x }); return { ...r, entregado: (r.entregado || 0) + c.b, fallados: (r.fallados || 0) + c.f, faltantes: (r.faltantes || 0) + c.x }; });
+      // productos que entrego sin estar pedidos: renglon "no pedido" (0 pedidas)
+      g.extras.forEach(c => { nuevos.push({ articulo: c.e.articulo, sku: c.e.sku, cantidad: 0, consumo: c.e.consumo, metrosConsumidos: 0, entregado: c.b, fallados: c.f, noPedido: true });
+        detalle.push({ orden: o.numero, articulo: c.e.articulo, sku: c.e.sku, buenas: c.b, falladas: c.f, faltantes: 0, noPedido: true }); });
+      const entregas = [...(o.entregas || []), { fecha: fechaRecepcion, unidades: g.unidades, ...(g.bal != null ? { metrosUsados: g.us, balanceTela: g.bal } : {}) }];
       await db.collection('ordenes_trabajo').doc(id).update({ renglones: nuevos, entregas });
       o.renglones = nuevos; o.entregas = entregas;
     }
@@ -6958,6 +6976,37 @@ async function registrarIngresoTaller(){
     if(tb > 0 && puede('compras') && await dsConfirm(`¿Cargar ahora la factura de compra de ${t} por esta entrega? (para después poder pagarla)`)){ try{ await facturaDesdeIngreso(refIng.id, t, detalle); } catch(e){ alert('No se pudo abrir la factura: ' + e.message); } }
     else { try{ ofrecerDifusion(detalle.filter(d => d.sku && d.buenas > 0).map(d => d.sku)); } catch(e){ console.error(e); } }
   } catch(e){ err.textContent = 'No se pudo registrar: ' + e.message; err.style.display = 'block'; }
+}
+// pasa una entrega ya registrada a las ordenes que correspondian (primero la mas vieja), sin tocar el stock
+async function reasignarIngresoFIFO(x){
+  const toque = new Map(), grupos = new Map();
+  for(const d of (x.detalle || [])){
+    if(d.noPedido) continue;
+    const o = (historialOT || []).find(z => z.numero === d.orden && z.taller === x.taller); if(!o) return false;
+    const r = (o.renglones || []).find(r => itClave(r) === itClave(d) && (+r.entregado || 0) >= (+d.buenas || 0)); if(!r) return false;
+    r.entregado = Math.max(0, (+r.entregado || 0) - (+d.buenas || 0)); r.fallados = Math.max(0, (+r.fallados || 0) - (+d.falladas || 0)); r.faltantes = Math.max(0, (+r.faltantes || 0) - (+d.faltantes || 0));
+    toque.set(o._docId, o); const k = itClave(d), g = grupos.get(k) || { b: 0, f: 0, x: 0 }; g.b += +d.buenas || 0; g.f += +d.falladas || 0; g.x += +d.faltantes || 0; grupos.set(k, g);
+  }
+  toque.forEach(o => { o.entregas = (o.entregas || []).filter(e => e.fecha !== x.fecha); });
+  const det = (x.detalle || []).filter(d => d.noPedido), ords = itOrdsTaller(x.taller);
+  grupos.forEach((q, k) => { const tg = []; ords.forEach(o => (o.renglones || []).forEach((r, i) => { if(itClave(r) === k){ const p = pendienteRenglon(r); if(p > 0) tg.push({ o, i, pend: p }); } }));
+    itRepartir(tg, q.b, q.f, q.x).forEach(a => { const r = a.o.renglones[a.i]; r.entregado = (+r.entregado || 0) + a.b; r.fallados = (+r.fallados || 0) + a.f; r.faltantes = (+r.faltantes || 0) + a.x; toque.set(a.o._docId, a.o);
+      det.push({ orden: a.o.numero, articulo: r.articulo, sku: r.sku || '', buenas: a.b, falladas: a.f, faltantes: a.x }); }); });
+  const porOT = new Map(); det.forEach(d => porOT.set(d.orden, (porOT.get(d.orden) || 0) + (+d.buenas || 0) + (+d.falladas || 0)));
+  toque.forEach(o => { const u = porOT.get(o.numero); if(u) o.entregas = [...(o.entregas || []), { fecha: x.fecha, unidades: u, reasignada: true }]; });
+  for(const o of toque.values()) await db.collection('ordenes_trabajo').doc(o._docId).update({ renglones: o.renglones, entregas: o.entregas });
+  await db.collection('ingresos_taller').doc(x._id).update({ detalle: det, detalleOriginal: x.detalle, reasignada: new Date().toISOString() });
+  x.detalle = det; return true;
+}
+// arreglo unico (v507): la entrega de Sandra (remito 66) quedo en la OT-SANDRA-0004 y correspondia primero a la 0003
+async function arregloSandra0004(){
+  if(typeof esDueno !== 'function' || !esDueno()) return;
+  const ref = db.collection('config').doc('arreglos'), d = await ref.get();
+  if(d.exists && d.data().reasignarSandra0004) return;
+  const sn = await db.collection('ingresos_taller').where('taller', '==', 'Sandra').get();
+  const x = sn.docs.map(z => ({ _id: z.id, ...z.data() })).find(e => e.taller === 'Sandra' && (e.detalle || []).length && e.detalle.every(l => l.orden === 'OT-SANDRA-0004') && e.detalle.some(l => String(l.sku || '').toUpperCase() === 'IA6041' && +l.buenas === 132 && +l.faltantes === 17));
+  const ok = x ? await reasignarIngresoFIFO(x) : false;
+  await ref.set({ reasignarSandra0004: new Date().toISOString(), resultado: x ? (ok ? 'reasignada' : 'no se pudo') : 'no encontrada' }, { merge: true });
 }
 // cerrar una partida (envio de tela): sus ordenes quedan cerradas y se guarda la merma
 async function cerrarPartidaEnvio(id){
@@ -12270,16 +12319,8 @@ async function asCrearOT(){
   if(btn){ btn.scrollIntoView({ behavior: 'smooth', block: 'center' }); btn.style.boxShadow = '0 0 0 4px #F3D77A'; setTimeout(() => btn.style.boxShadow = '', 3000); }
 }
 // ===== Entregas del taller: atajos =====
-function entregoTodoRenglon(docId, i){
-  const o = (historialOT || []).find(x => x._docId === docId); if(!o) return;
-  const el = [...document.querySelectorAll('.it-b')].find(x => x.dataset.o === docId && x.dataset.i === String(i));
-  if(el) el.value = pendienteRenglon(o.renglones[i]);
-  try{ itBalance(arguments[0]); } catch(x){}
-}
-function entregoTodoTaller(){
-  document.querySelectorAll('.it-b').forEach(el => { const o = (historialOT || []).find(x => x._docId === el.dataset.o); if(o) el.value = pendienteRenglon(o.renglones[+el.dataset.i]); });
-  document.querySelectorAll('.it-bal').forEach(b => itBalance(b.dataset.o));
-}
+function entregoTodoRenglon(k){ const g = itFilas[k], el = document.querySelector(`.it-b[data-k="${k}"]`); if(g && el) el.value = g.tg.reduce((s, x) => s + x.pend, 0); itPlanPintar(); }
+function entregoTodoTaller(){ itFilas.forEach((g, k) => { const el = document.querySelector(`.it-b[data-k="${k}"]`); if(el) el.value = g.tg.reduce((s, x) => s + x.pend, 0); }); itPlanPintar(); }
 
 // ===== Velocidad: lo que se cargo hace poco no se vuelve a pedir al servidor =====
 const RECIENTE_MS = 120000;
@@ -12515,12 +12556,7 @@ function fotoRemito(file){
 function verRemitoEnvio(id){ const e = (enviosTela || []).find(x => x._id === id); if(e && e.remitoFoto) verImagenGrandeAC(e.remitoFoto); }
 function verRemitoEntrega(id){ const x = (entregasTaller || []).find(e => e._id === id); if(x && x.remitoFoto) verImagenGrandeAC(x.remitoFoto); }
 
-function noEntregaResto(docId, i){
-  const o = (historialOT || []).find(x => x._docId === docId); if(!o) return;
-  const q = sel => [...document.querySelectorAll(sel)].find(x => x.dataset.o === docId && x.dataset.i === String(i));
-  const b = parseInt(q('.it-b').value, 10) || 0, f = parseInt(q('.it-f').value, 10) || 0;
-  q('.it-x').value = Math.max(0, pendienteRenglon(o.renglones[i]) - b - f); itBalance(docId);
-}
+function noEntregaResto(k){ const g = itFilas[k], el = document.querySelector(`.it-x[data-k="${k}"]`); if(!g || !el) return; el.value = Math.max(0, g.tg.reduce((s, x) => s + x.pend, 0) - itVal('it-b', k) - itVal('it-f', k)); itPlanPintar(); }
 
 // ===== Crear video: manual o automatico (por categoria o eligiendo productos) =====
 function idbGuardar(clave, valor){
@@ -16663,6 +16699,7 @@ async function cargarHistorialOT(){
     const snap = await db.collection('ordenes_trabajo').orderBy('fecha', 'desc').get();
     historialOT = snap.docs.map(d => ({ _docId: d.id, ...d.data() }));
     try{ await arregloReabrirAnuladas(); } catch(e){ console.error('arreglo', e); }
+    try{ await arregloSandra0004(); } catch(e){ console.error('arreglo sandra', e); }
   } catch(e){
     console.error('Error cargando el historial de ordenes de trabajo:', e);
     historialOT = historialOT || [];
@@ -23705,7 +23742,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-03-v506';
+const APP_VERSION = '2026-12-03-v507';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
