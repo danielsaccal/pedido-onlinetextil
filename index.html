@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 03/12 v507</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 09/12 v508</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2581,7 +2581,8 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
   <div class="step" id="step-costos-productos">
     <div class="form-card" style="max-width:1100px;">
       <h2>Costos de productos</h2>
-      <input id="cp-buscar" placeholder="🔍 Buscar en fabrico y reventa: nombre, SKU, medida, tela…" oninput="cpBuscar(this.value)" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid var(--line);border-radius:12px;font-size:1rem;margin:4px 0 8px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px;"><select id="cp-modo" title="Cómo buscar" onchange="cpBuscar(document.getElementById('cp-buscar').value)" style="padding:10px;border:1px solid var(--line);border-radius:12px;font-size:.95rem;"><option value="nombre">Nombre o SKU</option><option value="contiene">SKU contiene</option><option value="empieza">SKU empieza con</option><option value="igual">SKU igual a</option></select>
+      <input id="cp-buscar" placeholder="🔍 Buscar en fabrico y reventa: nombre, SKU, medida, tela… (varios SKU: separados por coma)" oninput="cpBuscar(this.value)" style="flex:1;min-width:220px;box-sizing:border-box;padding:11px;border:1px solid var(--line);border-radius:12px;font-size:1rem;"></div>
       <div style="display:flex;gap:6px;margin:4px 0 12px;flex-wrap:wrap;align-items:center;"><span id="cp-tabs" style="display:flex;gap:6px;"></span><button type="button" class="btn-mini" style="margin-left:auto;" onclick="abrirRevisarHistorial()">🩺 Revisar historial de costos</button></div>
       <div id="cp-fab" style="border-left:5px solid #2F7A47;padding-left:10px;margin-bottom:18px;"><div style="font-weight:800;color:#2F7A47;margin:2px 0 6px;">🏭 Lo que fabrico</div><div id="cp-fab-in"></div></div>
       <div id="cp-rev" style="border-left:5px solid #2E5A8C;padding-left:10px;"><div style="font-weight:800;color:#2E5A8C;margin:2px 0 6px;">🛒 Reventa</div><div id="cp-rev-in"></div></div>
@@ -9766,6 +9767,12 @@ function cpMover(){
   ['pf-buscar', 'cr-buscar'].forEach(id => { const e = document.getElementById(id); if(e) e.style.display = 'none'; }); // los reemplaza el buscador unico
   document.querySelectorAll('#cp-fab-in .form-card > .btn.btn-ghost, #cp-rev-in .form-card > .btn.btn-ghost').forEach(b => { if(/Volver/.test(b.textContent)) b.style.display = 'none'; });
 }
+// filtro por SKU: "contiene", "empieza con" o "igual a"; varios valores separados por coma. null = buscar como siempre (nombre o SKU)
+function cpFiltroSku(){
+  const m = (document.getElementById('cp-modo') || {}).value || 'nombre', t = ((document.getElementById('cp-buscar') || {}).value || '').toUpperCase().split(',').map(x => x.trim()).filter(Boolean);
+  if(m === 'nombre' || !t.length) return null;
+  return sku => { const S = String(sku || '').toUpperCase(); return t.some(x => m === 'igual' ? S === x : m === 'empieza' ? S.startsWith(x) : S.includes(x)); };
+}
 function cpBuscar(v){
   ['pf-buscar', 'cr-buscar'].forEach(id => { const e = document.getElementById(id); if(e) e.value = v; });
   try{ renderProductosFabrico(); } catch(e){} if(esDueno()) try{ renderCostosReventa(); } catch(e){}
@@ -9846,7 +9853,8 @@ function renderProductosFabrico(){
   const completo = f => f.articulo && f.calidad;
   const chip = (v, t, n) => `<span onclick="pfFiltro='${v}'; renderProductosFabrico();" style="cursor:pointer;font-size:0.82rem;padding:5px 12px;border-radius:14px;border:1px solid var(--line);${pfFiltro === v ? 'background:var(--purple);color:#fff;border-color:var(--purple);' : ''}">${t} (${n})</span>`;
   document.getElementById('pf-filtros').innerHTML = chip('todos', 'Todos', todas.length) + chip('completos', '✓ Completos', todas.filter(completo).length) + chip('faltan', '⚠️ Les falta algo', todas.filter(f => !completo(f)).length);
-  const filas = todas.filter(f => (pfFiltro === 'todos' || (pfFiltro === 'completos' ? completo(f) : !completo(f))) && (!q || coincideBusqueda(`${f.producto} ${f.sku} ${f.desc} ${f.articulo || ''} ${f.calidad}`, q)));
+  const fs = document.getElementById('cp-buscar') ? cpFiltroSku() : null;
+  const filas = todas.filter(f => (pfFiltro === 'todos' || (pfFiltro === 'completos' ? completo(f) : !completo(f))) && (fs ? fs(f.sku) : (!q || coincideBusqueda(`${f.producto} ${f.sku} ${f.desc} ${f.articulo || ''} ${f.calidad}`, q))));
   window.__pfVisibles = filas.map(f => f.sku);
   renderPfMasivo();
   const cont = document.getElementById('pf-lista');
@@ -13106,6 +13114,7 @@ function esCodigoTela(s){ const t = (telasDatos && telasDatos.telas) || {}; cons
 function productosReventaConCosto(){ return productosReventa(); }
 function codTela(s){ const t = (telasDatos && telasDatos.telas) || {}; const S = String(s).toUpperCase(); return Object.keys(t).find(k => k.toUpperCase() === S) || null; }
 // las telas muestran (y cambian) el costo por metro de la pantalla Telas
+function crGuardado(s){ const p = crPend[s]; if(p === undefined) return crValor(s); delete crPend[s]; const v = crValor(s); crPend[s] = p; return v; }
 function crValor(s){
   if(crPend[s] !== undefined) return crPend[s];
   const ct = codTela(s); if(ct){ const pm = precioMetroTela(ct); return pm > 0 ? String(Math.round(pm * 100) / 100).replace('.', ',') : ''; }
@@ -13113,10 +13122,11 @@ function crValor(s){
 }
 function renderCostosReventa(){
   const q = normBusqueda(document.getElementById('cr-buscar').value), cat = document.getElementById('cr-cat').value, sin = document.getElementById('cr-sin').checked;
-  const prods = productosReventaConCosto().filter(x => (!cat || x.cat === cat) && (!q || coincideBusqueda(x.p.nombre + ' ' + x.p.variantes.map(v => v.sku + ' ' + (v.desc || '')).join(' '), q)));
+  const fs = document.getElementById('cp-buscar') ? cpFiltroSku() : null;
+  const prods = productosReventaConCosto().filter(x => (!cat || x.cat === cat) && (fs ? x.p.variantes.some(v => fs(v.sku)) : (!q || coincideBusqueda(x.p.nombre + ' ' + x.p.variantes.map(v => v.sku + ' ' + (v.desc || '')).join(' '), q))));
   window.__crSkus = []; window.__crVis = [];
   const html = prods.map((x, pi) => {
-    const vs = x.p.variantes.filter(v => !sin || !crValor(String(v.sku).toUpperCase()));
+    const vs = x.p.variantes.filter(v => (!sin || !crValor(String(v.sku).toUpperCase())) && (!fs || fs(v.sku)));
     if(!vs.length) return '';
     return `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:#fff;">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="flex:1;">${escaparHtml(x.p.nombre)}</b><span class="note" style="margin:0;">${escaparHtml(x.cat)}</span>
@@ -13126,7 +13136,7 @@ function renderCostosReventa(){
         const ppR = celdaPrecioPct(s, c > 0 ? c : 0, pr);
         return `<div style="display:grid;grid-template-columns:22px 90px minmax(0,1fr) 140px 120px 80px;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:0.85rem;">
           ${kitsDatos && kitsDatos[s] ? '<span></span>' : `<input type="checkbox" ${crSel.has(s) ? 'checked' : ''} onchange="crSel[this.checked ? 'add' : 'delete']('${escapeAttr(s)}');renderCrMasivo()" style="width:16px;height:16px;">`}<b>${escaparHtml(s)}</b><span style="color:#6B6258;">${escaparHtml(v.desc || '')}</span><span style="text-align:right;">${ppR.precio}</span>
-          ${kitsDatos && kitsDatos[s] ? `<div style="text-align:right;"><b>${costoUnidadSku(s) != null ? formatPrice(costoUnidadSku(s) * cantUnidadVenta(unidadVentaSku(s))) : '—'}</b><small style="display:block;font-size:0.66rem;color:#6B4FA0;">🧩 ${escaparHtml(kitsDatos[s])}</small></div>` : `<div style="position:relative;"><input inputmode="decimal" value="${escapeAttr(crValor(s))}" placeholder="costo" oninput="crCambiar(${i}, this.value)" style="padding:7px;border:1px solid ${codTela(s) ? '#B9D3EE' : 'var(--line)'};border-radius:8px;text-align:right;width:100%;box-sizing:border-box;${codTela(s) ? 'background:#F2F7FD;' : ''}" title="${codTela(s) ? 'Costo por metro de la pantalla Telas (se cambia en los dos lados)' : ''}">${codTela(s) ? '<small style="display:block;text-align:right;font-size:0.66rem;color:#2E5A8C;margin-top:2px;">🧵 de Telas · por metro</small>' : ''}</div>`}
+          ${kitsDatos && kitsDatos[s] ? `<div style="text-align:right;"><b>${costoUnidadSku(s) != null ? formatPrice(costoUnidadSku(s) * cantUnidadVenta(unidadVentaSku(s))) : '—'}</b><small style="display:block;font-size:0.66rem;color:#6B4FA0;">🧩 ${escaparHtml(kitsDatos[s])}</small></div>` : `<div style="position:relative;"><input inputmode="decimal" value="${escapeAttr(crValor(s))}" placeholder="costo" oninput="crCambiar(${i}, this.value)" style="padding:7px;border:1px solid ${codTela(s) ? '#B9D3EE' : 'var(--line)'};border-radius:8px;text-align:right;width:100%;box-sizing:border-box;${codTela(s) ? 'background:#F2F7FD;' : ''}" title="${codTela(s) ? 'Costo por metro de la pantalla Telas (se cambia en los dos lados)' : ''}">${crPend[s] !== undefined && crPend[s] !== crGuardado(s) ? `<small style="display:block;text-align:right;font-size:0.68rem;color:#8A6417;margin-top:2px;">antes ${escaparHtml(crGuardado(s) || 'sin costo')}</small>` : ''}${codTela(s) ? '<small style="display:block;text-align:right;font-size:0.66rem;color:#2E5A8C;margin-top:2px;">🧵 de Telas · por metro</small>' : ''}</div>`}
           <span style="text-align:right;">${ppR.pct}</span>
 </div>`; }).join('')}</div>`;
   }).join('');
@@ -23742,7 +23752,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-03-v507';
+const APP_VERSION = '2026-12-09-v508';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
