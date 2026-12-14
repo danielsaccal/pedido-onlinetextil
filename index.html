@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 09/12 v508</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 14/12 v509</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -9887,7 +9887,7 @@ function renderProductosFabrico(){
           const opts = [['', 'unidad (1)'], ['par', 'par (2)'], ['media docena', 'media docena (6)'], ['docena', 'docena (12)']];
           const esOtra = uv && !opts.some(o => o[0] === uv);
           return `<td style="padding:7px 8px;"><select onchange="pfUnidad('${escapeAttr(f.sku)}', this.value, this)" style="padding:4px 6px;border:1px solid var(--line);border-radius:8px;font-size:0.8rem;width:auto;">${opts.map(([v, t]) => `<option value="${v}" ${uv === v ? 'selected' : ''}>${t}</option>`).join('')}${esOtra ? `<option value="${escapeAttr(uv)}" selected>${escaparHtml(uv)} (${div})</option>` : ''}<option value="__otra">otra cantidad…</option></select></td>
-            <td style="padding:7px 8px;text-align:right;white-space:nowrap;" title="${escapeAttr(textoCostoSku(f.sku))}">${x ? '$ ' + formatoPesos(Math.round(x.total)) : '<span class="note">—</span>'}</td>
+            <td style="padding:7px 8px;text-align:right;white-space:nowrap;" title="${escapeAttr(textoCostoSku(f.sku))}">${x ? '$ ' + formatoPesos(Math.round(x.total)) : `<span style="font-size:.72rem;color:#A6432F;white-space:normal;display:inline-block;max-width:220px;text-align:right;">${escaparHtml(motivoSinCosto(f.sku))}</span>`}</td>
             <td style="padding:7px 8px;text-align:right;white-space:nowrap;font-weight:700;">${costo != null ? '$ ' + formatoPesos(Math.round(costo)) : '<span class="note">—</span>'}<a href="#" title="Cambiar confección, insumos o precio de la tela de este SKU" onclick="event.preventDefault();editarSkuCompleto('${escapeAttr(f.sku)}')" style="margin-left:6px;text-decoration:none;font-size:.8rem;">✏️</a>${''}</td>
             <td style="padding:7px 8px;text-align:right;white-space:nowrap;">${r ? pp.precio : '<span class="note">sin publicar</span>'}</td>
             <td style="padding:7px 8px;text-align:right;white-space:nowrap;">${r ? pp.pct : '—'}</td>`;
@@ -10209,9 +10209,9 @@ function costosDeSku(sku){
 }
 function textoCostoSku(sku){
   const c = costosDeSku(sku);
-  if(!c) return '';
+  if(!c) return 'Sin costo: ' + motivoSinCosto(sku);
   const ok = c.porTela.filter(x => x.total != null);
-  if(!ok.length) return c.confeccion || c.insumos ? `Confección $ ${formatoPesos(c.confeccion)}${c.insumos ? ' + insumos $ ' + formatoPesos(c.insumos) : ''} · falta el precio de la tela` : '';
+  if(!ok.length) return (c.confeccion || c.insumos ? `Confección $ ${formatoPesos(c.confeccion)}${c.insumos ? ' + insumos $ ' + formatoPesos(c.insumos) : ''} · ` : '') + 'sin costo: ' + motivoSinCosto(sku);
   const x = ok[0];
   const rango = ok.length > 1 && ok[ok.length - 1].total - x.total > 1 ? ` (hasta $ ${formatoPesos(ok[ok.length - 1].total)} con ${ok[ok.length - 1].tela})` : '';
   return `Costo ≈ $ ${formatoPesos(x.total)} con ${x.tela}: tela $ ${formatoPesos(x.costoTela)} (${fmtCm(x.metros)} m) + confección $ ${formatoPesos(x.confeccion)}${x.insumos ? ' + avíos e insumos $ ' + formatoPesos(x.insumos) : ''}${rango}`;
@@ -11303,7 +11303,7 @@ async function renderProductosAC(){
         <div style="font-size:0.8rem;color:#6B6258;">${q ? escaparHtml(q.etiqueta) : '<span style="color:#A6432F;">sin tela elegida</span>'}</div>
         <div style="margin-top:4px;">${r ? `<span style="font-size:0.72rem;padding:2px 8px;border-radius:8px;background:#EAF6EE;color:#2F7A47;">✓ En catálogo: ${escaparHtml(r.producto.nombre)}</span>` : `<span style="font-size:0.72rem;padding:2px 8px;border-radius:8px;background:#FDF4E2;color:#8A6417;">Sin publicar</span>`}</div></div>
       <div style="text-align:right;font-size:0.78rem;color:#6B6258;">
-        ${x ? `<span style="font-size:0.72rem;">costo</span><b style="display:block;font-size:1.15rem;color:var(--purple);">$ ${formatoPesos(Math.round(x.total))}</b>` : '<span style="font-size:0.75rem;color:#A89E90;">costo sin calcular</span>'}
+        ${x ? `<span style="font-size:0.72rem;">costo</span><b style="display:block;font-size:1.15rem;color:var(--purple);">$ ${formatoPesos(Math.round(x.total))}</b>` : `<span style="font-size:0.75rem;color:#A6432F;display:block;max-width:260px;">sin costo: ${escaparHtml(motivoSinCosto(s))}</span>`}
         <div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;">
           ${r ? '' : `<button type="button" class="btn-mini" onclick="abrirPublicar('${escapeAttr(s)}')">📸 Publicar</button>`}
           <button type="button" class="btn-mini" title="Editar todo el SKU" onclick="editarSkuCompleto('${escapeAttr(s)}')">✏️</button>
@@ -12973,7 +12973,7 @@ function motivoSinCosto(S){
   S = String(S).toUpperCase();
   const vinc = fabricacion && fabricacion.vinculos[S];
   const art = articuloDeSku(S);
-  if(!art && !vinc) return 'No figura como fabricado ni tiene costo de reventa: si lo comprás hecho, cargalo en Costos de reventa; si lo fabricás, asignale artículo de corte y tela en Productos que fabrico.';
+  if(!art && !vinc) return 'No figura como fabricado ni tiene costo de reventa: si lo compra hecho, cárguelo en Costos de reventa; si lo fabrica, asígnele artículo de corte y tela en Productos que fabrico.';
   if(!art) return 'Falta el artículo de corte (Productos que fabrico → ⚠️ Completar).';
   if(!piezasDeArticuloAny(art)) return `El artículo "${art}" no tiene piezas cargadas (Artículos y cortes).`;
   const cal = calidadDeSku(S);
@@ -12983,8 +12983,9 @@ function motivoSinCosto(S){
   const conPrecio = telas.filter(c => precioMetroTela(c) != null);
   if(!conPrecio.length) return `La tela ${telas.slice(0, 3).join(', ')} no tiene precio (pantalla Telas).`;
   const piezas = piezasDeArticuloAny(art);
-  const entra = conPrecio.some(c => { try{ return !calcularCorte(piezas, +telasDatos.telas[c].ancho).avisos.length; } catch(e){ return false; } });
-  if(!entra) return `Las piezas de "${art}" no entran en el ancho de ${conPrecio.slice(0, 3).map(c => c + ' (' + telasDatos.telas[c].ancho + ' cm)').join(', ')}.`;
+  let aviso = '';
+  const entra = conPrecio.some(c => { try{ const av = calcularCorte(piezas, +telasDatos.telas[c].ancho).avisos; if(av.length && !aviso) aviso = av[0]; return !av.length; } catch(e){ return false; } });
+  if(!entra) return `Las piezas de "${art}" no entran en el ancho de ${conPrecio.slice(0, 3).map(c => c + ' (' + telasDatos.telas[c].ancho + ' cm)').join(', ')}${aviso ? ': ' + aviso : '.'}`;
   return 'No se pudo calcular el costo.';
 }
 function costoActualSku(S){
@@ -23752,7 +23753,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-09-v508';
+const APP_VERSION = '2026-12-14-v509';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
