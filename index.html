@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 18/12 v513</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 18/12 v515</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2451,9 +2451,21 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <details id="gv" ontoggle="if(this.open)gvIniciar()" style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;background:#FBF9F4;">
         <summary style="cursor:pointer;font-weight:800;color:var(--purple);">➕ Cargar varios gastos</summary>
         <p class="note" style="text-align:left;margin:6px 0 4px;">Complete las filas como en una planilla. Nada se guarda hasta tocar <b>Guardar todos</b>. También puede pegar filas copiadas de Excel (fecha, concepto, monto, medio de pago, tipo, proveedor). Enter pasa a la celda siguiente.</p>
-        <div style="overflow-x:auto;"><table style="width:100%;min-width:760px;border-collapse:collapse;font-size:.9rem;">
-          <thead><tr style="color:#8A8072;font-size:.75rem;text-align:left;"><th style="padding:4px;width:105px;font-weight:400;">Fecha</th><th style="padding:4px;min-width:180px;font-weight:400;">Concepto</th><th style="padding:4px;width:105px;font-weight:400;">Monto $</th><th style="padding:4px;width:130px;font-weight:400;">Medio de pago</th><th style="padding:4px;width:95px;font-weight:400;">Tipo</th><th style="padding:4px;width:130px;font-weight:400;">Proveedor / quién</th><th style="width:26px;"></th></tr></thead>
+        <div style="overflow-x:auto;"><table style="width:100%;min-width:790px;border-collapse:collapse;font-size:.9rem;">
+          <thead><tr style="color:#8A8072;font-size:.75rem;text-align:left;"><th style="width:26px;text-align:center;"><input type="checkbox" id="gv-todas" title="Seleccionar todas" onchange="gvTodas(this.checked)"></th><th style="padding:4px;width:105px;font-weight:400;">Fecha</th><th style="padding:4px;min-width:180px;font-weight:400;">Concepto</th><th style="padding:4px;width:105px;font-weight:400;">Monto $</th><th style="padding:4px;width:130px;font-weight:400;">Medio de pago</th><th style="padding:4px;width:95px;font-weight:400;">Tipo</th><th style="padding:4px;width:130px;font-weight:400;">Proveedor / quién</th><th style="width:26px;"></th></tr></thead>
           <tbody id="gv-tb"></tbody></table></div>
+        <div id="gv-barra" style="display:none;border:1px solid #C9BFD6;background:#F3EFF7;border-radius:10px;padding:10px;margin-top:8px;">
+          <div style="font-weight:700;color:var(--purple);font-size:.88rem;margin-bottom:6px;" id="gv-barra-n"></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;">
+            <input id="gvm-fecha" placeholder="Fecha" style="padding:7px 8px;border:1px solid var(--line);border-radius:7px;">
+            <input id="gvm-concepto" list="gs-conceptos" placeholder="Concepto" style="padding:7px 8px;border:1px solid var(--line);border-radius:7px;">
+            <div style="min-width:0;"><input id="gvm-monto" inputmode="decimal" placeholder="Monto" style="width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid var(--line);border-radius:7px;"></div>
+            <input id="gvm-medio" list="gs-medios" placeholder="Medio de pago" style="padding:7px 8px;border:1px solid var(--line);border-radius:7px;">
+            <select id="gvm-tipo" style="padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;"><option value="">Tipo: sin cambiar</option><option value="fijo">Fijo</option><option value="variable">Variable</option></select>
+            <input id="gvm-quien" list="gs-quienes" placeholder="Proveedor / quién" style="padding:7px 8px;border:1px solid var(--line);border-radius:7px;">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"><button type="button" class="btn-mini" id="gv-aplicar" style="background:#3D2B4E!important;color:#fff!important;font-weight:700;" onclick="gvAplicarSel()">Aplicar</button><button type="button" class="btn-mini" id="gv-quitar" onclick="gvQuitarSel()">Quitar</button><span class="note" style="margin:0;align-self:center;">Lo que deje vacío no se cambia.</span></div>
+        </div>
         <div id="gv-err" style="color:#A6432F;font-size:.82rem;margin-top:6px;"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
           <button type="button" class="btn-mini" onclick="gvAgregar()">+ Fila</button>
@@ -6580,7 +6592,8 @@ async function pintarDash(){
       const cardML = pa != null ? `<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;"><div class="dh-mut" style="font-weight:600;">Participación de Mercado Libre</div><div style="font:800 1.45rem Arial;color:${metaML == null ? '#2B2233' : pa <= metaML + 0.05 ? '#2F7A47' : '#A6432F'};margin:2px 0;">${f0(pa)} %</div><div class="dh-mut" style="font-size:.76rem;">${formatPrice((a.alberto || 0) + (a.rita || 0))} de ${formatPrice(a.tot)}${metaML != null ? ' · meta ' + f0(metaML) + ' %' : ''}</div></div>` : '';
       // Inicio solo con lo esencial: facturado total, solo productos y participacion de Mercado Libre (v513)
       fila.innerHTML = card('Facturado en ' + nm, formatPrice(a.tot || 0), 'todas las razones sociales', 'abrirResultadoNegocio()') + card('Solo productos', formatPrice(Math.round((a.tot || 0) - (a.envML || 0))), 'sin envíos, recargo de cuotas ni bonificación Flex de ML', '') + cardML;
-      if(top){ top.after(fila); [...box.children].forEach(ch => { if(ch !== top && ch !== fila) ch.remove(); }); }
+      if(top){ top.after(fila); [...box.children].forEach(ch => { if(ch !== top && ch !== fila) ch.remove(); });
+        const dl = document.createElement('div'); dl.id = 'ini-dolar'; fila.after(dl); iniDolarPintar(); }
       if(false) fila.innerHTML = card('Ganancia de Mercado Libre', V.ganML != null ? formatPrice(V.ganML) : '—', V.ganML != null ? (V.ganMLsinCosto ? V.ganMLsinCosto + ' ventas sin costo' : nm) : 'falta cargar el reporte del mes', 'abrirResultadosML()') + card('A cobrar', V.cobrar != null ? formatPrice(V.cobrar) : '—', V.venc ? formatPrice(V.venc) + ' vencido' : '', "abrirCtaCte('venc')");
       if(!top){
       const mas = document.createElement('details'); mas.className = 'plgB'; mas.style.cssText = 'margin-top:14px;'; mas.innerHTML = '<summary style="cursor:pointer;font-weight:700;color:#3D2B4E;padding:6px 2px;">IVA, margen, fuera de Mercado Libre e informes</summary>';
@@ -6598,6 +6611,31 @@ async function pintarDash(){
   pintar(dashCache); // lo ultimo calculado al instante
   try{ pintar(await dashDatos()); } catch(e){ console.error(e); pintar({ hoy: [] }); }
 }
+// ===== Dolar del dia en Inicio (v515): el mismo de Telas; recalcula telas en US$ y costos de lo que fabrico =====
+async function iniDolarPintar(){ const el = document.getElementById('ini-dolar'); if(!el) return;
+  try{ if(telasDatos === null) await cargarTelas(); } catch(e){}
+  const tc = (telasDatos && +telasDatos.tipoCambio) || 0, f = telasDatos && telasDatos.tipoCambioFecha, n = Object.values((telasDatos && telasDatos.telas) || {}).filter(t => t && t.precioUsd > 0).length;
+  const fTxt = f ? new Date(f).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : '', viejo = f && (Date.now() - new Date(f).getTime()) > 86400000;
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 14px;font-size:.9rem;margin:0 0 14px;">
+    <b style="color:#2E5A8C;">💵 Dólar</b><span>US$ 1 = $</span><input id="ini-tc" inputmode="decimal" value="${tc ? String(tc).replace('.', ',') : ''}" placeholder="cotización" style="width:90px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;text-align:right;font-size:.9rem;" onkeydown="if(event.key==='Enter')iniDolarGuardar()">
+    <button type="button" class="btn-mini" onclick="iniDolarGuardar()">Guardar</button>
+    <span class="dh-mut" style="font-size:.78rem;${viejo ? 'color:#A6432F;' : ''}">${fTxt ? 'actualizado ' + fTxt : 'sin fecha'} · ${n} tela${n === 1 ? '' : 's'} en dólares</span></div>`; }
+async function iniDolarGuardar(){ const inp = document.getElementById('ini-tc'); if(!inp) return; const v = numAr(inp.value);
+  if(!(v > 0)){ alert('Escriba la cotización, por ejemplo 1.450.'); return; }
+  if(telasDatos === null) await cargarTelas();
+  const ant = +telasDatos.tipoCambio || 0;
+  if(ant > 0 && Math.abs(v - ant) / ant > 0.2 && !await dsConfirm(`El dólar pasa de $ ${ant.toLocaleString('es-AR')} a $ ${v.toLocaleString('es-AR')} (${v > ant ? '+' : ''}${Math.round((v - ant) / ant * 100)} %). ¿Es correcto?`)) return;
+  const nuevas = { ...telasDatos.telas }; let n = 0;
+  Object.keys(nuevas).forEach(c => { const t = nuevas[c]; if(t && t.precioUsd > 0){ nuevas[c] = { ...t, precio: Math.round(t.precioUsd * v * 100) / 100 }; n++; } });
+  const ahora = new Date().toISOString(), hist = (Array.isArray(telasDatos.tipoCambioHist) ? telasDatos.tipoCambioHist : []).concat([{ fecha: ahora, antes: ant || null, ahora: v, por: (usuarioActual && usuarioActual.email) || '' }]).slice(-60);
+  try{ await db.collection('config').doc('telas').set(JSON.parse(JSON.stringify({ ...telasDatos, telas: nuevas, tipoCambio: v, tipoCambioFecha: ahora, tipoCambioHist: hist })));
+    telasDatos.telas = nuevas; telasDatos.tipoCambio = v; telasDatos.tipoCambioFecha = ahora; telasDatos.tipoCambioHist = hist;
+    try{ if(typeof tcPend !== 'undefined') tcPend = null; } catch(e){}
+    try{ sincronizarDescripcionesCatalogo(); } catch(e){}
+    setTimeout(() => registrarHistorialCostos().catch(() => {}), 300);
+    iniDolarPintar();
+    alert(`Dólar guardado: $ ${v.toLocaleString('es-AR')}${ant ? ' (antes $ ' + ant.toLocaleString('es-AR') + ')' : ''}. Se recalcularon ${n} tela${n === 1 ? '' : 's'} en dólares y los costos de lo que fabrica. Para volver atrás, escriba el valor anterior.`);
+  } catch(e){ alert('No se pudo guardar el dólar: ' + e.message); } }
 // ===== Vista de una categoria (al tocarla en la barra lateral): resumen + sus opciones =====
 let sbCategoria = null;
 async function pintarCategoria(k){
@@ -7668,7 +7706,7 @@ function cambiarTipoCambioTelas(v){
   box.querySelector('button').textContent = '💾 Guardar dólar y precios';
 }
 async function guardarPreciosTelas(){
-  if(tcPend !== null){ telasDatos.tipoCambio = tcPend; tcPend = null; }
+  if(tcPend !== null){ if(tcPend !== telasDatos.tipoCambio) telasDatos.tipoCambioFecha = new Date().toISOString(); telasDatos.tipoCambio = tcPend; tcPend = null; }
   const nuevas = { ...telasDatos.telas };
   // con el dolar nuevo, se recalculan en pesos todas las telas con precio en dolares
   Object.keys(nuevas).forEach(c => { const t = nuevas[c]; if(t.precioUsd > 0 && tipoCambioTelas()) nuevas[c] = { ...t, precio: Math.round(t.precioUsd * tipoCambioTelas() * 100) / 100 }; });
@@ -13467,7 +13505,7 @@ function renderGastos(){
 const GV_COLS = ['fecha', 'concepto', 'monto', 'medio', 'tipo', 'quien'];
 function gvFilaHTML(v){ v = v || {}; const a = k => escapeAttr(v[k] == null ? '' : String(v[k]));
   const st = 'width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid var(--line);border-radius:7px;font-size:.9rem;background:#fff;';
-  return `<tr class="gv-f"><td style="padding:2px;"><input class="gv-c" data-k="fecha" placeholder="dd/mm/aaaa" value="${a('fecha')}" style="${st}"></td>
+  return `<tr class="gv-f"><td style="padding:2px;text-align:center;"><input type="checkbox" class="gv-sel" onchange="gvSelBarra()"></td><td style="padding:2px;"><input class="gv-c" data-k="fecha" placeholder="dd/mm/aaaa" value="${a('fecha')}" style="${st}"></td>
     <td style="padding:2px;"><input class="gv-c" data-k="concepto" list="gs-conceptos" placeholder="concepto" value="${a('concepto')}" style="${st}"></td>
     <td style="padding:2px;"><input class="gv-c" data-k="monto" inputmode="decimal" placeholder="0" value="${a('monto')}" style="${st}text-align:right;"></td>
     <td style="padding:2px;"><input class="gv-c" data-k="medio" list="gs-medios" value="${a('medio')}" style="${st}"></td>
@@ -13497,8 +13535,24 @@ function gvRevisar(){
   const e = document.getElementById('gv-err'); if(e) e.innerHTML = err.map(x => escaparHtml(x)).join('<br>');
   const t = document.getElementById('gv-tot'); if(t) t.textContent = ok.length ? `${ok.length} gasto${ok.length > 1 ? 's' : ''} · ${formatPrice(tot)}` : '';
   const b = document.getElementById('gv-btn'); if(b) b.disabled = !ok.length || err.length > 0;
-  return { ok, err };
+  gvSelBarra(); return { ok, err };
 }
+// seleccion de filas: aplicar a todas las tildadas lo que se complete en la barra (v514)
+function gvSel(){ return [...document.querySelectorAll('#gv-tb tr.gv-f')].filter(tr => { const c = tr.querySelector('.gv-sel'); return c && c.checked; }); }
+function gvTodas(on){ document.querySelectorAll('#gv-tb .gv-sel').forEach(c => c.checked = on); gvSelBarra(); }
+function gvSelBarra(){ const sel = gvSel(), n = sel.length, tot = document.querySelectorAll('#gv-tb tr.gv-f').length, bar = document.getElementById('gv-barra'); if(!bar) return;
+  bar.style.display = n ? '' : 'none'; const t = document.getElementById('gv-barra-n'); if(t) t.textContent = n + (n === 1 ? ' fila seleccionada' : ' filas seleccionadas');
+  const a = document.getElementById('gv-aplicar'); if(a) a.textContent = n === 1 ? 'Aplicar a la fila' : 'Aplicar a las ' + n; const q = document.getElementById('gv-quitar'); if(q) q.textContent = n === 1 ? 'Quitar la fila' : 'Quitar las ' + n;
+  const h = document.getElementById('gv-todas'); if(h){ h.checked = n > 0 && n === tot; h.indeterminate = n > 0 && n < tot; } }
+function gvAplicarSel(){ const sel = gvSel(); if(!sel.length) return; const cambios = {};
+  GV_COLS.forEach(k => { const e = document.getElementById('gvm-' + k); if(e && String(e.value).trim()) cambios[k] = String(e.value).trim(); });
+  if(!Object.keys(cambios).length){ alert('Complete al menos un dato para aplicar.'); return; }
+  if(cambios.fecha && !gvFecha(cambios.fecha)){ alert('La fecha no es válida. Use dd/mm/aaaa.'); return; }
+  if(cambios.monto && !(numAr(cambios.monto) > 0)){ alert('El monto no es válido.'); return; }
+  sel.forEach(tr => Object.entries(cambios).forEach(([k, v]) => { const e = tr.querySelector(`.gv-c[data-k="${k}"]`); if(!e) return; e.value = v; if(k === 'tipo') e.dataset.manual = '1'; }));
+  GV_COLS.forEach(k => { const e = document.getElementById('gvm-' + k); if(e){ e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); } });
+  gvRevisar(); }
+function gvQuitarSel(){ const sel = gvSel(); if(!sel.length) return; sel.forEach(tr => tr.remove()); if(!document.querySelector('#gv-tb tr.gv-f')) gvAgregar(null, 1); gvRevisar(); }
 async function gvGuardar(){
   const { ok, err } = gvRevisar(); if(err.length){ alert('Corrija las filas marcadas en rojo antes de guardar.'); return; } if(!ok.length) return;
   for(const m of [...new Set(ok.map(g => g.fecha))]) if(await mesBloqueado(m)) return;
@@ -23873,7 +23927,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-18-v513';
+const APP_VERSION = '2026-12-18-v515';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
