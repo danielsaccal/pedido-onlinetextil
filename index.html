@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 14/12 v509</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 18/12 v510</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -6478,12 +6478,12 @@ async function dashDatos(forzar){
   if(dueno){ try{
     // facturacion de los ultimos 12 meses: facturas de la razon propia + ventas de ML de Alberto y Rita
     const meses = []; { const d = new Date(); d.setDate(1); for(let k = 11; k >= 0; k--){ const x = new Date(d.getFullYear(), d.getMonth() - k, 1); meses.push(x.toISOString().slice(0, 7)); } }
-    const F = {}; meses.forEach(m => F[m] = { propia: 0, alberto: 0, rita: 0, ctdo: 0, ctacte: 0 });
+    const F = {}; meses.forEach(m => F[m] = { propia: 0, alberto: 0, rita: 0, ctdo: 0, ctacte: 0, envML: 0 });
     let vM = 0, cM = 0; const act = [];
     if(vf) vf.docs.forEach(d => { const f = normFactura(d.data()), iso = ccFechaISO(f.fecha), m = iso.slice(0, 7), rz = f.razon || 'propia'; if(F[m] && rz === 'propia'){ const imp = (f.esNC ? -1 : 1) * (+f.total || 0); F[m].propia += imp; F[m][/cta|corriente/i.test(String(f.condicion || '')) ? 'ctacte' : 'ctdo'] += imp; }
       if(m === mes && rz === 'propia') (f.items || []).forEach(it => { try{ const c = costoItemFactura(it, f); if(c == null) return; vM += (it.neto || 0) * factorIvaFactura(f) * signoFact(f); cM += c; } catch(e){} });
       act.push({ f: iso, t: f.creado || '', fam: f.esNC ? 'ncv' : f.esND ? 'ndv' : 'venta', l: f.tipo || '', fis: esFiscalVenta(f), tit: f.esNC ? 'Nota de crédito' : f.esND ? 'Nota de débito' : 'Factura de venta', quien: String(f.cliente || '').replace(/^\s*\d+\s*-\s*/, ''), num: f.numero || '', imp: (f.esNC ? -1 : 1) * (+f.total || 0), go: 'abrirFacturas()' }); });
-    Object.values(res).forEach(x => { const k = String(x.cuenta || '').toLowerCase(); if(F[x.periodo] && (k === 'alberto' || k === 'rita')) F[x.periodo][k] += (x.vendido || 0) - (x.devuelto || 0) + (x.envios || 0); if(x.periodo === mes && (k === 'alberto' || k === 'rita') && x.vendido){ vM += x.vendido - (x.vendSinCosto || 0); cM += x.costo || 0; } });
+    Object.values(res).forEach(x => { const k = String(x.cuenta || '').toLowerCase(); if(F[x.periodo] && (k === 'alberto' || k === 'rita')) { F[x.periodo][k] += (x.vendido || 0) - (x.devuelto || 0) + (x.envios || 0); F[x.periodo].envML += (x.envios || 0); } if(x.periodo === mes && (k === 'alberto' || k === 'rita') && x.vendido){ vM += x.vendido - (x.vendSinCosto || 0); cM += x.costo || 0; } });
     V.fact12 = meses.map(m => ({ m, ...F[m], tot: F[m].propia + F[m].alberto + F[m].rita }));
     V.margen = vM > 0 ? (vM - cM) / vM * 100 : null;
     // posicion de IVA del mes, por razon social
@@ -6528,7 +6528,7 @@ async function pintarDash(){
       const filaRZ = k => { const r = R[k], s = r.saldo || 0; return `<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:.8rem;"><span><span style="color:${RZ_COLOR[k]};">●</span> ${k[0].toUpperCase() + k.slice(1)}</span><b style="color:${s > 0 ? '#A6432F' : '#2F7A47'};">${formatPrice(Math.abs(s))} ${s > 0 ? 'a pagar' : 'a favor'}</b></div>`; };
       const mg = V.margen, C = 2 * Math.PI * 46;
       hero = `<div class="dh-hero">
-        <div class="dh-card dh-big" onclick="abrirResultadoNegocio()"><div class="dh-t">Facturado en ${nm}</div><div style="display:flex;align-items:flex-end;gap:18px;"><div><div class="dh-amt">${formatPrice(tot)}</div>${dv != null ? `<div style="font-size:.82rem;font-weight:600;margin-top:4px;color:${dv >= 0 ? '#2F7A47' : '#A6432F'};">${dv >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(dv))} % vs. ${nma}</div>` : ''}<div class="dh-mut" style="margin-top:2px;">${V.nFact || 0} comprobantes propios${V.nFact ? ' · ticket prom. ' + formatPrice(Math.round((V.vPropia || 0) / V.nFact)) : ''}</div></div>
+        <div class="dh-card dh-big" onclick="abrirResultadoNegocio()"><div class="dh-t">Facturado en ${nm}</div><div style="display:flex;align-items:flex-end;gap:18px;"><div><div class="dh-amt">${formatPrice(tot)}</div><div class="dh-mut" style="margin-top:2px;" title="Ventas de productos: sin lo que pagó el comprador de Mercado Libre por envío, recargo de cuotas y bonificación Flex">Solo productos: <b>${formatPrice(Math.round(tot - (act.envML || 0)))}</b></div>${dv != null ? `<div style="font-size:.82rem;font-weight:600;margin-top:4px;color:${dv >= 0 ? '#2F7A47' : '#A6432F'};">${dv >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(dv))} % vs. ${nma}</div>` : ''}<div class="dh-mut" style="margin-top:2px;">${V.nFact || 0} comprobantes propios${V.nFact ? ' · ticket prom. ' + formatPrice(Math.round((V.vPropia || 0) / V.nFact)) : ''}</div></div>
           <svg viewBox="0 0 260 100" style="width:230px;height:86px;margin-left:auto;">${barras}</svg></div>
           <div class="dh-sub"><span>Últimos 12 meses</span><span>Propia ${pc('propia')} % · Alberto ${pc('alberto')} % · Rita ${pc('rita')} %</span></div></div>
         <div class="dh-card"><div class="dh-t">Posición de IVA · ${nm}</div>${Z.length ? `<div class="dh-v" style="color:${sIva > 0 ? '#A6432F' : '#2F7A47'};">${formatPrice(Math.abs(sIva))} <span style="font-size:.75rem;font-weight:600;">${sIva > 0 ? 'a pagar' : 'a favor'}</span></div>
@@ -23753,7 +23753,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-14-v509';
+const APP_VERSION = '2026-12-18-v510';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
