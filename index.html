@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 18/12 v515</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 21/12 v518</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2482,7 +2482,6 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
         <input id="gs-buscar" placeholder="🔍 Buscar" oninput="{const b=document.getElementById('gs-buscar2');if(b)b.value=this.value;}renderGastos()" style="flex:1;min-width:150px;padding:9px;border:1px solid var(--line);border-radius:10px;">
       </div>
       <div id="gs-resumen"></div>
-      <button type="button" class="btn-mini" style="margin:6px 0;" onclick="enviarAAuditar(['gastos'], (document.getElementById('gs-mes') || {}).value)">🧾 Enviar a auditar</button>
       <input id="gs-buscar2" placeholder="🔍 Buscar un gasto (proveedor, concepto, monto o fecha) en el mes elegido" oninput="document.getElementById('gs-buscar').value=this.value;renderGastos();if(this.value)document.getElementById('gs-det').open=true;" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:4px 0 8px;">
       <details id="gs-det" style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff;"><summary style="cursor:pointer;font-weight:700;color:var(--purple);" id="gs-det-tit">📋 Ver el detalle de los gastos</summary><div id="gs-lista" style="margin-top:8px;"></div></details>
       <button class="btn btn-ghost" style="margin-top:14px;" onclick="irAtras()">← Volver</button>
@@ -2502,7 +2501,6 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <div id="fc-nuevas"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 8px;align-items:center;"><b style="color:var(--purple);">Facturas guardadas</b><input id="fc-q" placeholder="🔍 Buscar por número, cliente o SKU" oninput="clearTimeout(window.__fcQ);window.__fcQ=setTimeout(renderFacturas,250)" style="flex:1;min-width:200px;padding:8px;border:1px solid var(--line);border-radius:10px;"><select id="fc-fisf" onchange="renderFacturas()" style="padding:8px;border:1px solid var(--line);border-radius:10px;"><option value="">Fiscales y no fiscales</option><option value="si">Solo fiscales</option><option value="no">Solo no fiscales</option></select><select id="fc-rzf" onchange="renderFacturas()" style="padding:8px;border:1px solid var(--line);border-radius:10px;"><option value="">Todas las razones sociales</option><option value="propia">Propia</option><option value="alberto">Alberto</option><option value="rita">Rita</option></select><select id="fc-mes" onchange="window.__fcMes=this.value;renderFacturas()" style="padding:8px;border:1px solid var(--line);border-radius:10px;"></select></div>
       <div id="fc-resumen"></div>
-      <button type="button" class="btn-mini" style="margin:6px 0;" onclick="enviarAAuditar(['facturas'], (document.getElementById('fc-mes') || {}).value)">🧾 Enviar a auditar</button>
       <div id="fc-barra" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
         <label style="display:flex;gap:6px;align-items:center;font-size:.85rem;cursor:pointer;"><input type="checkbox" id="fc-todas" onchange="document.querySelectorAll('.fc-sel').forEach(c => c.checked = this.checked); actualizarSelFact();" style="width:18px;height:18px;"> Seleccionar todas</label>
         <button type="button" id="fc-borrar-sel" class="btn-mini" style="display:none;color:#A6432F;border-color:#E3B8AE;" onclick="borrarFacturasSel()">🗑️ Borrar seleccionadas</button>
@@ -2625,7 +2623,6 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="note" style="text-align:left;">Ventas facturadas + Mercado Libre − costo de mercadería − cargos de Mercado Libre − gastos comerciales. Todo con IVA.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><select id="rn-mes" onchange="renderResultadoNegocio()" style="padding:8px;border:1px solid var(--line);border-radius:10px;"></select><select id="rn-cta" onchange="renderResultadoNegocio()" style="padding:8px;border:1px solid var(--line);border-radius:10px;"><option value="">ML: ambas cuentas</option><option>Alberto</option><option>Rita</option></select></div>
       <div id="rn-body"></div>
-      <button type="button" class="btn btn-ghost" style="margin-top:10px;" onclick="enviarAAuditar(['negocio','ml','facturas','gastos'], document.getElementById('rn-mes').value)">🧾 Enviar a auditar este mes</button>
       <button class="btn btn-ghost" style="margin-top:14px;" onclick="irAtras()">← Volver</button>
     </div>
   </div>
@@ -6384,7 +6381,7 @@ const TAREAS = [
   ['t_cobrar', 'Cobrar', 'cash', [['Cobros', ["abrirCtaCte('recibos').then(", "abrirCtaCte('recibos')"]], ['Cuentas', ['abrirCtaCte()', "abrirCtaCte('venc')"]]]],
   ['t_comprar', 'Comprar', 'buy', [['Comprobantes de compra', ["abrirCompras('compras').then(() => pvElegirProveedor('compra'", "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'nc'", "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'nd'", "abrirCompras('compras')"]], ['Proveedores', ["abrirCompras('proveedores').then("]], ['Talleres', ["abrirCompras('talleres')"]]]],
   ['t_pagar', 'Pagar', 'pay', [['Pagos', ["abrirCompras('pagos').then(", "abrirCompras('pagos')"]], ['Cuentas', ['abrirCompras()', "abrirCompras('venc')"]]]],
-  ['t_fondos', 'Fondos', 'bank', [['Saldos', ['abrirTesoreria()', 'abrirTesoreria().then(() => tsFormCaja())']], ['Cheques y gastos', ["abrirCtaCte('cheques')", 'abrirGastos()']]]],
+  ['t_fondos', 'Fondos', 'bank', [['Saldos', ['abrirTesoreria()', 'abrirTesoreria().then(() => tsFormCaja())']], ['Gastos', ['abrirGastos()']]]],
   ['t_stock', 'Stock y productos', 'box', [['Stock', ['abrirStock()', 'abrirFaltantes()']], ['Productos', ['abrirNuevoProducto()', 'abrirEditarProducto()', 'abrirCategorias()', 'abrirActualizarFoto()', 'abrirSubirFotosSku()', 'abrirReventa()', 'abrirLinksWeb()']], ['Precios', ['abrirListaPrecios()', 'abrirImportarExcel()', 'abrirAumentoMasivo()', 'abrirAlertasPrecio()', 'abrirHistorialPrecios()']], ['Costos', ['abrirCostosProductos()', 'abrirConfeccion()', 'abrirCalculadoraCostos()']]]],
   ['t_producir', 'Producir', 'cut', [['Qué fabrico', ['abrirTelas()', 'abrirArticulosCortes()']], ['Planificar', ['abrirAsistenteOT()', 'abrirTrabajoMedida()']], ['En el taller', ['abrirEnviosTela()', 'abrirDeudaTela()', 'abrirEnProduccion()', 'abrirIngresoTaller()']], ['Consultas', ['abrirHistorialOT()', 'abrirHistorialEntregas()', 'abrirHistorialSku()']]]],
   ['t_difundir', 'Difundir', 'mega', [['Catálogo a clientes', ['abrirArmarCatalogo()', 'abrirEnviarCatalogo()']], ['Redes y videos', ['abrirCrearContenido()', 'abrirCompartirVideoProducto()']], ['Fotos de producto', ['abrirPromptGemini()', 'abrirPromptGeminiLote()']]]],
@@ -6401,18 +6398,25 @@ function favLeer(){ try{ return JSON.parse(localStorage.getItem(favClave()) || '
 function favToggle(t, f){ let L = favLeer(); const i = L.findIndex(x => x.f === f); if(i >= 0) L.splice(i, 1); else L.push({ t, f }); try{ localStorage.setItem(favClave(), JSON.stringify(L)); } catch(e){} pintarBarraLateral(); dsToast(i >= 0 ? 'Quitado de favoritos' : 'Agregado a favoritos'); }
 // ===== Barra lateral: las mismas opciones del inicio, con sus permisos =====
 const SB_ORDEN = [['ped', '🛒', 'Pedidos'], ['comp', '🧾', 'Comprobantes'], ['cli', '👥', 'Clientes'], ['art', '📦', 'Artículos'], ['prov', '🏭', 'Proveedores'], ['teso', '💰', 'Fondos'], ['imp', '🧮', 'Impuestos'], ['est', '📊', 'Informes'], ['c', '📣', 'Difusión y creatividad']];
+// secciones quitadas de la barra lateral (v516). Para volver a mostrarlas: vaciar la lista y poner true
+const SB_QUITAR = ['t_cobrar', 't_comprar', 't_pagar'], SB_MOSTRAR_AGENTES = false;
+// v517/v518: se quitaron de la app Cobrar (recibos, cuentas corrientes de clientes, cobranzas), Comprar y Pagar (proveedores, comprobantes de compra,
+// ordenes de pago, liquidar talleres), IVA (posicion, libro, retenciones) y Agentes IA. Tambien Cheques (v518). Los datos guardados no se borran.
+const QUITADO_RE = /abrirCompras|abrirIVA|abrirLibroIVA|abrirRetenciones|abrirAuditor|abrirDirectorArte|abrirReclamosML|abrirReclamosHoy|pvElegirProveedor|pvForm|ccFormCobro|ccElegirCliente|abrirCtaCte/;
+function quitado(f){ return QUITADO_RE.test(String(f || '')); }
+function avisoQuitado(){ try{ dsToast('Esta sección se quitó de la app.'); } catch(e){ alert('Esta sección se quitó de la app.'); } }
 let sbAbierto = null; const sbSubAbiertos = new Set(); // subcategorias desplegadas (por defecto, contraidas)
 function sbItems(k){ const g = GRUPOS_INICIO[k]; if(!g) return []; const tit = g.titulosColumnas || []; const out = [];
   const oc = (typeof esDueno === 'function' && esDueno()) ? [] : (window.MENU_OCULTO || []);
-  (g.columnas || []).forEach((col, i) => { const vis = col.filter(([, f]) => puede(permisoGrupoItem(k, f)) && puede(permisoDeAccion(f)) && !oc.includes(f)); if(vis.length) out.push({ titulo: tit[i] || '', items: vis }); }); return out; }
+  (g.columnas || []).forEach((col, i) => { const vis = col.filter(([, f]) => !quitado(f) && puede(permisoGrupoItem(k, f)) && puede(permisoDeAccion(f)) && !oc.includes(f)); if(vis.length) out.push({ titulo: tit[i] || '', items: vis }); }); return out; }
 function pintarBarraLateral(){
   const sb = document.getElementById('sb'); if(!sb) return;
   if(!rolActual){ document.body.classList.remove('con-sb'); return; }
   document.body.classList.add('con-sb');
   window.__sbItems = []; if(!GRUPOS_INICIO.t_vender) armarTareas();
   const reg = it => { window.__sbItems.push(it); return window.__sbItems.length - 1; };
-  const favs = favLeer().filter(x => puede(permisoDeAccion(x.f)) && TAREAS.some(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === x.f))) || /abrirDirectorArte|abrirAuditor|abrirUsuarios|abrirDatosRazones|abrirCopia|abrirListas|abrirDatosBancarios|abrirMiFirma|abrirPuntosVenta/.test(x.f));
-  let recs = []; try{ recs = JSON.parse(localStorage.getItem('ot_recientes') || '[]').filter(x => puede(permisoDeAccion(x.f)) && !favs.some(y => y.f === x.f)).slice(0, 3); } catch(e){}
+  const favs = favLeer().filter(x => !quitado(x.f)).filter(x => puede(permisoDeAccion(x.f)) && TAREAS.some(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === x.f))) || /abrirDirectorArte|abrirAuditor|abrirUsuarios|abrirDatosRazones|abrirCopia|abrirListas|abrirDatosBancarios|abrirMiFirma|abrirPuntosVenta/.test(x.f));
+  let recs = []; try{ recs = JSON.parse(localStorage.getItem('ot_recientes') || '[]').filter(x => !quitado(x.f) && puede(permisoDeAccion(x.f)) && !favs.some(y => y.f === x.f)).slice(0, 3); } catch(e){}
   const icoDe = f => { const t = TAREAS.find(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === f))); return t ? t[2] : 'comp'; };
   const fila = (x, cls) => `<a class="sb-fav ${cls || ''}${window.__sbActual === x.f ? ' sb-actual' : ''}" onclick="sbUsar(${reg([x.t, x.f])})">${dsIco2(icoDe(x.f))} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escaparHtml(sinEmoji(x.t).replace(/^\+\s*/, ''))}</span></a>`;
   const bloqueFav = (favs.length ? `<div class="sb-sep">Favoritos</div>${favs.map(x => fila(x)).join('')}` : '') + (recs.length ? `<div class="sb-sep">Recientes</div>${recs.map(x => fila(x, 'rec')).join('')}` : '');
@@ -6423,8 +6427,8 @@ function pintarBarraLateral(){
   sb.innerHTML = `<div class="sb-logo">OnLineTextil</div>
     <a onclick="sbAbierto=null;irInicio();pintarBarraLateral();document.body.classList.remove('sb-abierta')">${dsIco('home')} Inicio</a>
     ${bloqueFav}<div class="sb-sep">Tareas</div>
-    ${TAREAS.map(([k, t, ic]) => grupo(k, ic, t)).join('')}<hr>
-    ${agentes.length ? `<a class="${sbAbierto === 'ag' ? 'on' : ''}" onclick="sbAbierto=sbAbierto==='ag'?null:'ag';pintarBarraLateral();pintarCategoria('ag')">${dsIco('ag')} Agentes IA<span style="margin-left:auto;font-size:.8rem;color:#A89E90;">${sbAbierto === 'ag' ? '▾' : '▸'}</span></a>${sbAbierto === 'ag' ? `<div class="sb-sub">${agentes.map(([ic, t, f]) => `<div onclick="sbUsar(${reg([t, f])})">${ic} ${t}</div>`).join('')}</div>` : ''}` : ''}
+    ${TAREAS.filter(([k]) => !SB_QUITAR.includes(k)).map(([k, t, ic]) => grupo(k, ic, t)).join('')}<hr>
+    ${agentes.length && SB_MOSTRAR_AGENTES ? `<a class="${sbAbierto === 'ag' ? 'on' : ''}" onclick="sbAbierto=sbAbierto==='ag'?null:'ag';pintarBarraLateral();pintarCategoria('ag')">${dsIco('ag')} Agentes IA<span style="margin-left:auto;font-size:.8rem;color:#A89E90;">${sbAbierto === 'ag' ? '▾' : '▸'}</span></a>${sbAbierto === 'ag' ? `<div class="sb-sub">${agentes.map(([ic, t, f]) => `<div onclick="sbUsar(${reg([t, f])})">${ic} ${t}</div>`).join('')}</div>` : ''}` : ''}
     ${grupo('i', '⚙️', 'Configuración')}`;
   sb.querySelectorAll('.sb-sub div').forEach(d => { const n = d.firstChild; if(n && n.nodeType === 3) n.textContent = sinEmoji(n.textContent); else if(d.childNodes.length === 1) d.textContent = sinEmoji(d.textContent); });
 }
@@ -6452,7 +6456,7 @@ async function dashDatos(forzar){
   Object.assign(V, { vPropia, nFact, vA: ml('alberto'), vR: ml('rita') }); V.tot = vPropia + V.vA + V.vR;
   V.nSku = 0; CATALOGO.forEach(c => (c.productos || []).forEach(p => V.nSku += (p.variantes || []).length));
   // ---------- pendientes, agrupados: plata · costos y precios · stock y operacion ----------
-  const P = (g, t, f, ml) => V.hoy.push([t, f, !!ml, g]), hoyISO = new Date().toISOString().slice(0, 10), hace = d => new Date(Date.now() - d * 864e5).toISOString();
+  const P = (g, t, f, ml) => { if(!quitado(f)) V.hoy.push([t, f, !!ml, g]); }, hoyISO = new Date().toISOString().slice(0, 10), hace = d => new Date(Date.now() - d * 864e5).toISOString();
   try{ await t(cargarNombresUsuarios()); } catch(e){}
   try{ const rr = await t(db.collection('reclamos').get().catch(() => null)); if(rr){ const L = recParaReclamar(rr.docs.map(d => ({ _id: d.id, ...d.data() }))); if(L.length) P('plata', `⚖️ ${L.length} reclamo${L.length > 1 ? 's' : ''} para hacer a Mercado Libre · ${formatPrice(L.reduce((a, x) => a + x.monto, 0))}`, 'abrirReclamosHoy()', true); } } catch(e){}
   try{ iniciarAvisoPedidos(); if(puede(permisoDeAccion("abrirFacturas()"))){ const pf = await t(db.collection('pedidos').where('estado', '==', 'para_facturar').get().catch(() => null)); if(pf && pf.docs.length) P('plata', `🧾 ${pf.docs.length} pedido${pf.docs.length > 1 ? 's' : ''} para facturar`, "abrirPedidosPrep('facturar')", false); } } catch(e){}
@@ -6539,7 +6543,7 @@ const dashM = x => x >= 1e6 ? '$ ' + (x / 1e6).toLocaleString('es-AR', { maximum
 const dashCard = (t, v, extra, f) => `<div class="d-card" ${f ? `onclick="${f}"` : 'style="cursor:default;"'}><small>${t}</small><div>${v}${extra ? ` <span style="color:#A6432F;font-size:.85rem;">· ${extra}</span>` : ''}</div></div>`;
 async function pintarDash(){
   const box = document.getElementById('dash'); if(!box || !rolActual) return; const run = ++dashRun; sbCategoria = null;
-  const acc = [['➕ Pedido', 'pdNuevo()', 'g'], ['➕ Presupuesto', 'abrirPresupuestos().then(() => nuevoPresupuesto())'], ['➕ Recibo', "abrirCtaCte('recibos').then(() => ccElegirCliente())"], ['➕ Factura de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'f'))"], ['➕ Orden de pago', "abrirCompras('pagos').then(() => pvElegirProveedor('pago'))"], ['🧾 Caja del día', 'abrirTesoreria().then(() => tsFormCaja())']].filter(([, f]) => puede(permisoDeAccion(f)));
+  const acc = [['➕ Pedido', 'pdNuevo()', 'g'], ['➕ Presupuesto', 'abrirPresupuestos().then(() => nuevoPresupuesto())'], ['➕ Recibo', "abrirCtaCte('recibos').then(() => ccElegirCliente())"], ['➕ Factura de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'f'))"], ['➕ Orden de pago', "abrirCompras('pagos').then(() => pvElegirProveedor('pago'))"], ['🧾 Caja del día', 'abrirTesoreria().then(() => tsFormCaja())']].filter(([, f]) => !quitado(f) && puede(permisoDeAccion(f)));
   window.__dashItems = acc.map(([t, f]) => [t, f]);
   const hora = new Date().getHours(), saludo = hora < 12 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches', nombre = ((firebase.auth().currentUser || {}).displayName || '').split(' ')[0];
   const pintar = V => { if(run !== dashRun) return; if(!V){ box.innerHTML = '<p class="empty-msg" style="padding:40px 0;">Cargando…</p>'; return; }
@@ -6653,7 +6657,8 @@ async function pintarCategoria(k){
       est: [['Vendido este mes', dashM(V.tot), '', 'abrirResultadoNegocio()'], ['Propia', dashM(V.vPropia), '', 'abrirFacturas()'], ['ML Alberto', dashM(V.vA), '', 'abrirResultadosML()'], ['ML Rita', dashM(V.vR), '', 'abrirResultadosML()']],
       art: [['SKU en el catálogo', V.nSku.toLocaleString('es-AR'), '', ''], ['Debajo del stock mínimo', V.bajo || 0, '', 'abrirStock()'], ['Con stock negativo', V.neg || 0, '', 'abrirStock()']],
       imp: [['Posición de IVA del mes', 'Ver', '', 'abrirIVA()']] }[k];
-    return c ? `<div class="d-num">${c.map(([t, v, e, f]) => `<span ${f ? `onclick="${f}"` : ''}>${t} <b>${v}</b>${e ? ` <span style="color:#A6432F;">(vencido ${e})</span>` : ''}</span>`).join('')}</div>` : ''; };
+    const cq = c ? c.filter(x => !quitado(x[3])) : null; if(cq && !cq.length) return '';
+    return cq ? `<div class="d-num">${cq.map(([t, v, e, f]) => `<span ${f ? `onclick="${f}"` : ''}>${t} <b>${v}</b>${e ? ` <span style="color:#A6432F;">(vencido ${e})</span>` : ''}</span>`).join('')}</div>` : ''; };
   const altas = cols.flatMap(c => c.items).filter(([t]) => /^➕/.test(t)); // las altas ("nuevo") siempre a la vista
   // Comprobantes: cada tipo con el mismo color que tiene el comprobante
   const colAcc = t => { if(!/^(comp|t_vender|t_cobrar|t_comprar|t_pagar)$/.test(k)) return ''; const n = normBusqueda(t); const fam = /nota de credito/.test(n) ? 'ncv' : /nota de debito/.test(n) ? 'ndv' : /factura de compra|^compras$/.test(n) ? 'compra' : /factura de venta|^ventas$/.test(n) ? 'venta' : /recibo|^cobros$/.test(n) ? 'recibo' : /orden de pago|^pagos$/.test(n) ? 'pago' : /remito/.test(n) ? 'remito' : /presupuesto/.test(n) ? 'presu' : ''; return fam ? COMP_COLOR[fam][1] : ''; };
@@ -8418,7 +8423,7 @@ async function cambiarCierre(m, cerrar){
   await ccLog(cerrar ? 'Mes cerrado' : 'Mes reabierto', m); abrirCierreMes();
 }
 // ===== Libro IVA Ventas y Compras (Excel) por mes y razon social =====
-async function abrirLibroIVA(){
+async function abrirLibroIVA(){ avisoQuitado(); return;
   if(!esDueno()){ alert('Solo el dueño puede descargar el libro IVA.'); return; }
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
   pvModal('📒 Libro IVA Ventas y Compras', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><label>Mes<input type="month" id="li-m" value="${d.toISOString().slice(0, 7)}" style="padding:8px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box;"></label><span></span>
@@ -8450,7 +8455,7 @@ async function descargarLibroIVA(){
   } catch(e){ procesando.error(e.message); alert('No se pudo armar: ' + e.message); }
 }
 // ===== Retenciones y percepciones sufridas (recibos, compras y banco), por mes =====
-async function abrirRetenciones(){
+async function abrirRetenciones(){ avisoQuitado(); return;
   if(!esDueno()){ alert('Solo el dueño.'); return; }
   const d = new Date(); pvModal('🧾 Retenciones y percepciones sufridas', `<label>Mes <input type="month" id="rt-m" value="${d.toISOString().slice(0, 7)}" onchange="renderRetenciones()" style="padding:6px;border:1px solid var(--line);border-radius:8px;"></label><div id="rt-res" style="margin-top:10px;max-height:60vh;overflow:auto;"></div>`);
   renderRetenciones();
@@ -8489,7 +8494,7 @@ async function guardarPuntosVentaFiscales(){ const pv = {}; PV_RAZONES.forEach((
 // Credito: facturas de compra de cada razon social + cargos que factura ML (comision, cargo fijo, cuotas, envios, Full, publicidad), estimados del resumen mensual.
 const IV_RZ = [['propia', 'Propia'], ['alberto', 'Alberto'], ['rita', 'Rita']];
 let ivDatos = null;
-async function abrirIVA(){ await cargarCfgFiscal();
+async function abrirIVA(){ avisoQuitado(); return; await cargarCfgFiscal();
   if(!esDueno()){ alert('Solo el dueño puede ver la posición de IVA.'); return; }
   mostrarPaso('step-iva'); const f = document.getElementById('iv-f'); if(!f.value) f.value = ccHoy();
   document.getElementById('iv-body').innerHTML = '<p class="empty-msg">Cargando…</p>';
@@ -8561,7 +8566,7 @@ async function tsCargar(){
   pg.docs.forEach(d => { const x = d.data(); (x.medios || []).forEach(md => { const cu = tsCuentaDeMedio(md.medio); if(!cu) return; L.push({ cuenta: cu, importe: -(+md.importe || 0), creado: x.creado, fecha: x.fecha, tipo: 'pago', detalle: 'OP ' + String(x.numero || '').padStart(5, '0') + ' · ' + md.medio, origen: 'pago' }); }); });
   gs.docs.forEach(d => { const x = d.data(); if(x.origen === 'compra' || x.enML) return; const cu = tsCuentaDeMedio(x.medio); if(!cu) return; L.push({ cuenta: cu, importe: -(+x.monto || 0), creado: x.creado, fecha: x.fecha, tipo: 'gasto', detalle: (x.concepto || '') + (x.medio ? ' · ' + x.medio : ''), origen: 'gasto' }); });
   tsMovs = L;
-  try{ const s = await db.collection('cc_movimientos').get(); window.__tsCheques = s.docs.map(d => d.data()).filter(x => x.cheque && (x.cheque.estado || 'cartera') === 'cartera').reduce((a, x) => a + (+x.importe || 0), 0); } catch(e){ window.__tsCheques = 0; }
+  window.__tsCheques = 0; // v518: cheques se quitaron de la app (no suman al disponible)
 }
 function tsSaldo(cu){ const s = tsCfg.saldos[cu]; if(!s) return { cargado: false, saldo: 0, movs: [] };
   const movs = tsMovs.filter(x => x.cuenta === cu && String(x.creado || '') > String(s.fecha)); return { cargado: true, real: s.real, fechaReal: s.fecha, movs, saldo: Math.round((s.real + movs.reduce((a, x) => a + x.importe, 0)) * 100) / 100 }; }
@@ -8575,7 +8580,7 @@ function renderTesoreria(){
         <div style="font-weight:700;">${x.t}</div><div style="font-weight:800;font-size:1.25rem;margin:4px 0;">${x.cargado ? formatPrice(x.saldo) : '—'}</div>
         <small class="note" style="margin:0;display:block;">${x.cargado ? `Real ${formatPrice(x.real)} el ${new Date(x.fechaReal).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}${x.movs.length ? ` · ${x.movs.length} movimientos después` : ''}` : 'Sin saldo cargado'}</small>
         <div style="display:flex;gap:6px;margin-top:6px;"><button type="button" class="btn-mini" onclick="tsSaldoReal('${x.k}')">Saldo real</button>${x.movs.length ? `<button type="button" class="btn-mini" onclick="tsVerMovs('${x.k}')">Ver</button>` : ''}</div></div>`).join('')}
-      <div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;"><div style="font-weight:700;">🧾 Cheques en cartera</div><div style="font-weight:800;font-size:1.25rem;margin:4px 0;">${formatPrice(ch)}</div><small class="note" style="margin:0;">De Cuentas corrientes</small></div></div>
+      </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;"><button type="button" class="btn btn-gold" style="width:auto;padding:9px 16px;" onclick="tsFormCaja()">🧾 Caja del día</button><button type="button" class="btn-mini" onclick="tsFormTransf()">⇄ Transferencia entre cuentas</button><button type="button" class="btn-mini" onclick="tsFormOtro()">± Otro movimiento</button><label class="btn-mini" style="cursor:pointer;">📥 Importar extracto Santander<input type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" style="display:none;" onchange="tsImportarSantander(this)"></label><button type="button" class="btn-mini" onclick="tsVerExtractos()">🧾 Impuestos y movimientos del banco</button></div>
     <div id="ts-det" style="margin-top:12px;"></div>
     <p class="note" style="text-align:left;margin-top:10px;">El saldo de cada cuenta = el último saldo real que usted cargó + lo registrado en la app después (caja del día, cobros, órdenes de pago, gastos y transferencias). Los gastos pagados con transferencia o débito se toman de Santander. Al cargar un saldo real nuevo, la app le muestra la diferencia con lo que calculaba.</p>`;
@@ -8702,7 +8707,7 @@ const PV_MEDIOS = ['Transferencia Santander', 'Transferencia Mercado Pago Albert
 let pvProv = [], pvCompras = [], pvPagos = [], pvTab = 'proveedores', pvSel = null, pvBuscar = '';
 const pvMon = p => (p && p.moneda === 'USD') ? 'USD' : 'ARS';
 const fmtMon = (n, m) => m === 'USD' ? 'US$ ' + (Math.round(n * 100) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatPrice(n);
-async function abrirCompras(tab){ pvRzVer = ''; if(typeof tab === 'string'){ pvTab = tab; pvSel = null; } else { pvTab = 'proveedores'; }
+async function abrirCompras(tab){ avisoQuitado(); return; pvRzVer = ''; if(typeof tab === 'string'){ pvTab = tab; pvSel = null; } else { pvTab = 'proveedores'; }
   mostrarPaso('step-compras'); document.getElementById('pv-body').innerHTML = '<p class="empty-msg">Cargando…</p>';
   const [a, b2, c] = await Promise.all([db.collection('proveedores').get(), db.collection('compras').get(), db.collection('pagos').get()]);
   pvProv = a.docs.map(d => ({ _id: d.id, ...d.data() })).sort((x, y) => String(x.nombre).localeCompare(String(y.nombre)));
@@ -9068,7 +9073,7 @@ async function pvLiquidar(taller, ids, importe, prendas){
   } catch(e){ alert('No se pudo liquidar: ' + e.message); }
 }
 async function pintarAvisoCompras(){
-  const box = document.getElementById('avisoCompras'); if(!box) return; if(!puede('compras')){ box.style.display = 'none'; return; }
+  const box = document.getElementById('avisoCompras'); if(!box) return; box.style.display = 'none'; return; /* v517: Comprar y Pagar se quitaron */ if(!puede('compras')){ box.style.display = 'none'; return; }
   try{ if(!pvProv.length){ const [a, b2, c] = await Promise.all([db.collection('proveedores').get(), db.collection('compras').get(), db.collection('pagos').get()]); pvProv = a.docs.map(d => ({ _id: d.id, ...d.data() })); pvCompras = b2.docs.map(d => ({ _id: d.id, ...d.data() })); pvPagos = c.docs.map(d => ({ _id: d.id, ...d.data() })); } } catch(e){ return; }
   const L = Object.values(pvCalcular()).filter(r => pvMon(r.p) === 'ARS'), tot = L.reduce((a, r) => a + Math.max(0, r.saldo), 0), v7 = L.reduce((a, r) => a + r.vencido + r.vence7, 0);
   if(tot < 1){ box.style.display = 'none'; return; }
@@ -9082,7 +9087,7 @@ const ccClave = n => normBusqueda(n || '').replace(/[^a-z0-9 ]/g, ' ').replace(/
 const ccFechaISO = f => { const m = String(f || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : String(f || '').slice(0, 10); };
 const ccHoy = () => new Date().toISOString().slice(0, 10);
 async function ccLog(accion, detalle){ try{ await db.collection('cc_log').add({ fecha: new Date().toISOString(), usuario: (firebase.auth().currentUser || {}).email || '', accion, detalle }); } catch(e){} }
-async function abrirCtaCte(tab){ if(typeof tab === 'string'){ ccTab = tab; ccCli = null; }
+async function abrirCtaCte(tab){ avisoQuitado(); return; /* v518: cheques tambien se quitaron */
   mostrarPaso('step-ctacte'); document.getElementById('cc-body').innerHTML = '<p class="empty-msg">Cargando…</p>';
   try{ await prepararCostosFacturas(); } catch(e){}
   const [cf, sf, sm, sc] = await Promise.all([db.collection('config').doc('ctacte').get(), db.collection('ventas_facturadas').get(), db.collection('cc_movimientos').get(), db.collection('clientes').get().catch(() => ({ docs: [] }))]);
@@ -9106,7 +9111,7 @@ function ccCalcular(){
   const cli = k => C[k] = C[k] || { k, nombre: k, facts: [], movs: [], saldo: 0 };
   const contadoCli = new Set(ccClientesDB.filter(x => x.condicion === 'contado').flatMap(x => [ccClave(x.razonSocial || ''), ccClave(`${x.apellido || ''} ${x.nombre || ''}`), ccClave(`${x.nombre || ''} ${x.apellido || ''}`)]).filter(Boolean));
   ccFacts.forEach(f => { if(/consumidor final/i.test(f.cliente)) return; /* mostrador: siempre contado */ if(f.condicion === 'contado') return; /* comprobante de contado */ if(f.condicion !== 'ctacte' && contadoCli.has(ccClave(f.cliente))) return; /* cliente de contado (salvo que el comprobante diga cuenta corriente) */ const al = AL[ccClave(f.cliente)], c = cli(al ? al.main : ccClave(f.cliente)); if(!c._nom) c.nombre = al ? ((ccClientesDB.find(x => ccClave(x.razonSocial || `${x.apellido || ''} ${x.nombre || ''}`.trim()) === al.main) || {}).razonSocial || f.cliente) : f.cliente; if(ccCfg.contado && ccCfg.contado[f.id]) return; c.facts.push({ ...f, pendiente: f.importe, sucursal: al ? al.suc : '' }); });
-  ccMovs.forEach(m => { if(m.tipo === 'factura_tf') return; /* va como factura */ const c = cli(mainDe(m.nombre || m.cliente) || m.cliente); if(m.nombre) m.nombre = sinCod(m.nombre); if(m.nombre){ c.nombre = m.nombre; c._nom = true; } c.movs.push(m); });
+  ccMovs.forEach(m => { if(m.tipo === 'factura_tf' || m.tipo === 'cheque_manual') return; /* va como factura */ const c = cli(mainDe(m.nombre || m.cliente) || m.cliente); if(m.nombre) m.nombre = sinCod(m.nombre); if(m.nombre){ c.nombre = m.nombre; c._nom = true; } c.movs.push(m); });
   Object.values(C).forEach(c => {
     c.facts.sort((a, b) => a.fecha.localeCompare(b.fecha));
     const debe = c.facts.reduce((a, f) => a + f.importe, 0) + c.movs.filter(m => m.tipo === 'ajuste' || m.tipo === 'inicial').reduce((a, m) => a + m.importe, 0);
@@ -9152,9 +9157,10 @@ function renderCtaCte(){
   const tot = L.reduce((a, c) => a + Math.max(0, c.saldo), 0), venc = L.reduce((a, c) => a + c.vencido, 0);
   const cheques = ccMovs.filter(m => m.cheque && (m.cheque.estado || 'cartera') === 'cartera'), totCh = cheques.reduce((a, m) => a + m.importe, 0);
   const caja = (t, v, col) => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;"><small class="note" style="margin:0;">${t}</small><div style="font-weight:800;font-size:1.25rem;color:${col || 'inherit'};">${v}</div></div>`;
-  document.getElementById('cc-tot').innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">${caja('A cobrar', formatPrice(tot))}${caja('Vencido', formatPrice(venc), venc > 0 ? '#A6432F' : '')}${caja('Cheques en cartera', formatPrice(totCh) + ` <small class="note">(${cheques.length})</small>`)}</div>`;
-  const tabs = [['clientes', '👥 Clientes'], ['venc', '📅 Cobranzas a realizar'], ['recibos', '🧾 Recibos'], ['cheques', '💵 Cheques'], ['log', '🕒 Registro de cambios'], ['config', '⚙️ Ajustes']];
-  document.getElementById('cc-tabs').innerHTML = (esDueno() ? `<label class="btn-mini" style="float:right;cursor:pointer;">📥 Importar de TFactura<input type="file" accept=".xlsx,.xls" style="display:none;" onchange="ccImportarTF(this)"></label>` : '') + tabs.map(([k, t]) => `<button type="button" onclick="ccTab='${k}';ccCli=null;renderCtaCte()" style="padding:7px 12px;border-radius:999px;border:1px solid ${ccTab === k ? 'var(--purple)' : 'var(--line)'};background:${ccTab === k ? 'var(--purple)' : '#fff'};color:${ccTab === k ? '#fff' : 'var(--purple)'};font-weight:700;cursor:pointer;">${t}</button>`).join('');
+  ccTab = 'cheques'; ccCli = null; { const h = document.querySelector('#step-ctacte h2'); if(h) h.textContent = 'Cheques'; }
+  document.getElementById('cc-tot').innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;">${caja('Cheques en cartera', formatPrice(totCh) + ` <small class="note">(${cheques.length})</small>`)}</div>`;
+  const tabs = [];
+  document.getElementById('cc-tabs').innerHTML = (false ? `<label class="btn-mini" style="float:right;cursor:pointer;">📥 Importar de TFactura<input type="file" accept=".xlsx,.xls" style="display:none;" onchange="ccImportarTF(this)"></label>` : '') + tabs.map(([k, t]) => `<button type="button" onclick="ccTab='${k}';ccCli=null;renderCtaCte()" style="padding:7px 12px;border-radius:999px;border:1px solid ${ccTab === k ? 'var(--purple)' : 'var(--line)'};background:${ccTab === k ? 'var(--purple)' : '#fff'};color:${ccTab === k ? '#fff' : 'var(--purple)'};font-weight:700;cursor:pointer;">${t}</button>`).join('');
   const box = document.getElementById('cc-body');
   if(ccTab === 'venc'){ const C = ccCalcular(), hoy = new Date().toISOString().slice(0, 10), L = [];
     Object.values(C).forEach(c => { const pl = ccPlazoCli(c); c.facts.filter(f => f.importe > 0 && f.pendiente > 0.5).forEach(f => { const vto = f.vto || ccSumaDias(f.fecha, pl); L.push({ quien: c.nombre, ir: `ccTab='clientes';ccCli='${escapeAttr(c.k)}';renderCtaCte()`, num: f.numero, vto, pend: f.pendiente }); }); });
@@ -9174,9 +9180,9 @@ function renderCtaCte(){
         ${R.map(m => { const ret = Object.values(m.retenciones || {}).reduce((x, y) => x + (+y || 0), 0); return `<tr style="border-top:1px solid var(--line);"><td style="padding:5px;white-space:nowrap;">${String(m.fecha).split('-').reverse().join('/')}</td><td style="padding:5px;">${etiquetaComp('recibo', '', undefined, true)} <a href="#" onclick="event.preventDefault();ccTab='clientes';ccCli='${escapeAttr(m.cliente)}';renderCtaCte()"><b>${escaparHtml(m.nombre || m.cliente)}</b></a>${m.tipo === 'sena' ? ' <span class="meta">seña</span>' : ''}</td><td style="padding:5px;">${escaparHtml(m.medio || '')}${m.cheque ? ` N.º ${escaparHtml(m.cheque.numero || '')}` : ''}</td><td style="padding:5px;" class="meta">${escaparHtml(m.detalle || '')}${ret ? ` · ret. ${formatPrice(ret)}` : ''}${(m.retAdj || []).map((a, i) => ` <a href="#" title="${escapeAttr(a.nombre)}" onclick="event.preventDefault();verAdjuntoMov('${m._id}',${i})">📎</a>`).join('')} <a href="#" title="Imprimir el recibo" onclick="event.preventDefault();ccImprimirRecibo('${m._id}')">🖨️</a></td><td style="padding:5px;text-align:right;font-weight:700;">${formatPrice(m.importe + ret)}</td><td style="padding:5px;"><a href="#" title="Borrar" onclick="event.preventDefault();ccBorrarMov('${m._id}')">🗑️</a></td></tr>`; }).join('')}</table></div>` : '<p class="empty-msg">Todavía no hay recibos.</p>'}`; return; }
   if(ccTab === 'cheques'){
     const ch = ccMovs.filter(m => m.cheque).sort((a, b) => String(a.cheque.fechaCobro || '').localeCompare(String(b.cheque.fechaCobro || '')));
-    box.innerHTML = ch.length ? `<div class="tw"><table style="width:100%;border-collapse:collapse;font-size:.85rem;"><tr style="color:#8A8072;font-size:.7rem;text-transform:uppercase;"><td style="padding:5px;">Cobro</td><td style="padding:5px;">Cliente</td><td style="padding:5px;">Cheque</td><td style="padding:5px;text-align:right;">Importe</td><td style="padding:5px;">Estado</td></tr>
+    box.innerHTML = (ch.length ? `<div class="tw"><table style="width:100%;border-collapse:collapse;font-size:.85rem;"><tr style="color:#8A8072;font-size:.7rem;text-transform:uppercase;"><td style="padding:5px;">Cobro</td><td style="padding:5px;">Cliente</td><td style="padding:5px;">Cheque</td><td style="padding:5px;text-align:right;">Importe</td><td style="padding:5px;">Estado</td></tr>
       ${ch.map(m => `<tr style="border-top:1px solid var(--line);"><td style="padding:5px;white-space:nowrap;">${(m.cheque.fechaCobro || '').split('-').reverse().join('/')}</td><td style="padding:5px;">${escaparHtml(m.nombre || m.cliente)}</td><td style="padding:5px;">${m.cheque.electronico ? 'E-cheq' : 'Físico'} · ${escaparHtml(m.cheque.banco || '')} N.º ${escaparHtml(m.cheque.numero || '')}${m.cheque.librador ? ' · ' + escaparHtml(m.cheque.librador) : ''}</td><td style="padding:5px;text-align:right;">${formatPrice(m.importe)}</td>
-        <td style="padding:5px;"><select onchange="ccEstadoCheque('${m._id}', this.value)" style="padding:4px;border:1px solid var(--line);border-radius:8px;">${[['cartera', 'En cartera'], ['depositado', 'Depositado'], ['entregado', 'Entregado a proveedor'], ['rechazado', 'Rechazado']].map(([v, t]) => `<option value="${v}" ${(m.cheque.estado || 'cartera') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('')}</table></div>` : '<p class="empty-msg">No hay cheques registrados.</p>'; return; }
+        <td style="padding:5px;"><select onchange="ccEstadoCheque('${m._id}', this.value)" style="padding:4px;border:1px solid var(--line);border-radius:8px;">${[['cartera', 'En cartera'], ['depositado', 'Depositado'], ['entregado', 'Entregado a proveedor'], ['rechazado', 'Rechazado']].map(([v, t]) => `<option value="${v}" ${(m.cheque.estado || 'cartera') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('')}</table></div>` : '<p class="empty-msg">No hay cheques registrados.</p>'); return; }
   if(ccCli){ return renderCtaCteCliente(C[ccCli] || { k: ccCli, nombre: ccCli, facts: [], movs: [], saldo: 0, buckets: [0, 0, 0, 0], vencido: 0 }); }
   let F = L.sort((a, b) => b.saldo - a.saldo); if(ccBuscar) F = F.filter(c => coincideBusqueda(c.nombre, ccBuscar));
   box.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><input placeholder="🔍 Buscar cliente" value="${escapeAttr(ccBuscar)}" oninput="ccBuscar=this.value;clearTimeout(window.__ccT);window.__ccT=setTimeout(renderCtaCte,250)" style="flex:1;min-width:180px;padding:9px;border:1px solid var(--line);border-radius:10px;"><button type="button" class="btn btn-gold" style="width:auto;padding:9px 16px;" onclick="cliForm()">➕ Cliente nuevo</button><button type="button" class="btn-mini" onclick="ccNuevoCliente()">Saldo inicial de un cliente</button></div>
@@ -9340,7 +9346,7 @@ function recParaReclamar(L){ return (L || recCasos || []).map(c => { const cargo
 function recTextoReclamo(x){ const c = x.c, v = c.venta ? `la venta ${c.venta}` : 'esta venta';
   if(x.tipo === 'cargos') return `Sobre ${v}: la venta se anuló, pero no me devolvieron ${(c.cargosRec || []).map(([n, m]) => n.toLowerCase() + ' (' + formatPrice(m) + ')').join(' y ')}. Pido que me reintegren esos cargos, ya que la venta no se concretó.`;
   return `No corresponde que me descuenten dinero en ${v}. El comprador no aportó fotos ni ninguna prueba del problema. Pido que se revierta el reintegro aplicado sin pruebas y que una persona revise el caso.`; }
-async function abrirReclamosHoy(){ pvModal('⚖️ Reclamos para hacer hoy', '<p class="empty-msg">Cargando…</p>'); await recCargarCasos(); try{ await cargarNombresUsuarios(); } catch(e){} recPintarHoy(); }
+async function abrirReclamosHoy(){ avisoQuitado(); return; pvModal('⚖️ Reclamos para hacer hoy', '<p class="empty-msg">Cargando…</p>'); await recCargarCasos(); try{ await cargarNombresUsuarios(); } catch(e){} recPintarHoy(); }
 function recPintarHoy(){ const box = document.getElementById('pub-cont'); if(!box) return; const L = recParaReclamar(), col = k => RZ_COLOR[String(k).toLowerCase()] || '#8A8072';
   box.innerHTML = L.length ? `<p class="note" style="text-align:left;margin:0 0 8px;">Para cada venta: <b>Copiar reclamo</b>, pegarlo en Mercado Libre (en la venta o en el reclamo) y tocar <b>✓ Reclamado</b>. Si ML devuelve la plata, la app lo detecta sola en el próximo reporte.</p>
     <div style="font-size:.86rem;margin-bottom:6px;"><b>${L.length}</b> por reclamar · <b>${formatPrice(L.reduce((a, x) => a + x.monto, 0))}</b> en juego</div>
@@ -9617,7 +9623,7 @@ function ccWhatsapp(k){
 }
 // aviso en el inicio: a cobrar y vencido (solo con permiso de cuentas corrientes)
 async function pintarAvisoCtaCte(){
-  const box = document.getElementById('avisoCtaCte'); if(!box) return;
+  const box = document.getElementById('avisoCtaCte'); if(!box) return; box.style.display = 'none'; return; /* v517: Cobrar se quito */
   if(!puede('ctacte')){ box.style.display = 'none'; return; }
   try{ if(!ccFacts.length && !ccMovs.length){ const cf = await db.collection('config').doc('ctacte').get(); if(!cf.exists || !cf.data().inicio){ box.style.display = 'none'; return; } }
     if(!ccFacts.length) await abrirCtaCteDatos(); } catch(e){ return; }
@@ -12058,9 +12064,9 @@ function buscarGeneral(v){
   if(/^(factura|facturar|nc|nd|nota)$/.test(verbo)){ const tipo = /^nc$|^nota$/.test(verbo) ? 'nc' : verbo === 'nd' ? 'nd' : 'f';
     D.cli.filter(okR).slice(0, 4).forEach(n => hacer.push(['+', `${tipo === 'nc' ? 'Nota de crédito' : tipo === 'nd' ? 'Nota de débito' : 'Factura de venta'} a ${n}`, 'Comprobantes', ac(`abrirFacturas().then(() => { fvManual('${tipo}'); setTimeout(() => { const c = document.getElementById('fv-c'); if(c){ c.value = ${js(n)}; c.dispatchEvent(new Event('change', { bubbles: true })); } }, 200); })`)]));
     if(!resto) hacer.push(['+', tipo === 'nc' ? 'Nota de crédito de venta' : tipo === 'nd' ? 'Nota de débito de venta' : 'Factura de venta', 'Comprobantes', ac(`abrirFacturas().then(() => fvManual('${tipo}'))`)]); }
-  if(/^(cobrar|cobro|recibo)$/.test(verbo)) D.cli.filter(okR).slice(0, 4).forEach(n => hacer.push(['$', `Cobrar a ${n}`, 'Recibo', ac(`abrirCtaCte().then(() => ccFormCobro(ccClave(${js(n)}), 'cobro'))`)]));
-  if(/^(pagar|pago|op)$/.test(verbo)) D.prov.filter(x => okR(x.nombre)).slice(0, 4).forEach(x => hacer.push(['$', `Pagar a ${x.nombre}`, 'Orden de pago', ac(`abrirCompras().then(() => pvFormPago('${x._id}'))`)]));
-  if(/^(compra|comprar)$/.test(verbo)) D.prov.filter(x => okR(x.nombre)).slice(0, 4).forEach(x => hacer.push(['+', `Factura de compra de ${x.nombre}`, 'Compras', ac(`abrirCompras().then(() => pvFormCompra('${x._id}'))`)]));
+  if(false) D.cli.filter(okR).slice(0, 4).forEach(n => hacer.push(['$', `Cobrar a ${n}`, 'Recibo', ac(`abrirCtaCte().then(() => ccFormCobro(ccClave(${js(n)}), 'cobro'))`)]));
+  if(false) D.prov.filter(x => okR(x.nombre)).slice(0, 4).forEach(x => hacer.push(['$', `Pagar a ${x.nombre}`, 'Orden de pago', ac(`abrirCompras().then(() => pvFormPago('${x._id}'))`)]));
+  if(false) D.prov.filter(x => okR(x.nombre)).slice(0, 4).forEach(x => hacer.push(['+', `Factura de compra de ${x.nombre}`, 'Compras', ac(`abrirCompras().then(() => pvFormCompra('${x._id}'))`)]));
   if(/^(stock)$/.test(verbo) && resto) hacer.push(['▦', `Stock de ${resto.toUpperCase()}`, 'Stock', ac(`abrirStock().then(() => { const b = document.getElementById('sk-buscar') || document.querySelector('#step-stock input'); if(b){ b.value = ${js(resto)}; b.dispatchEvent(new Event('input', { bubbles: true })); } })`)]);
   // 2. pantallas y acciones de la app (las mismas del menu, con sus permisos)
   const pant = []; Object.keys(GRUPOS_INICIO).forEach(k => { try{ (sbItems(k) || []).forEach(c => c.items.forEach(([t, f]) => { const tt = sinEmoji(t); if(ok(tt + ' ' + (c.titulo || '') + ' ' + (GRUPOS_INICIO[k].titulo || ''))) pant.push(['›', tt.replace(/^\+\s*/, ''), sinEmoji(GRUPOS_INICIO[k].titulo || '') + (c.titulo ? ' · ' + c.titulo.replace(/^\d+ · /, '') : ''), ac(f)]); })); } catch(e){} });
@@ -12068,8 +12074,8 @@ function buscarGeneral(v){
   const pz = x => W.every(w => normBusqueda(x[1] + ' ' + x[2]).split(/[\s·]+/).some(p => p.startsWith(w))) ? 0 : 1; // primero las que empiezan con lo escrito
   if(pant.length) sec.push(['Ir a', pant.filter((x, i, a) => a.findIndex(y => y[1] === x[1]) === i).sort((a, b) => pz(a) - pz(b)).slice(0, 6)]);
   // 3. clientes, proveedores y comprobantes
-  const cl = D.cli.filter(ok).slice(0, 5); if(cl.length) sec.push(['Clientes', cl.map(n => ['●', n, 'Cuenta corriente', ac(`abrirCtaCte().then(() => { ccCli = ccClave(${js(n)}); renderCtaCte(); })`)])]);
-  const pr = D.prov.filter(x => ok(x.nombre + ' ' + (x.cuit || '') + ' ' + (x.rubro || ''))).slice(0, 5); if(pr.length) sec.push(['Proveedores', pr.map(x => ['●', x.nombre, [x.rubro, x.cuit].filter(Boolean).join(' · ') || 'Cuenta corriente', ac(`abrirCompras().then(() => { pvSel = '${x._id}'; renderCompras(); })`)])]);
+  const cl = D.cli.filter(ok).slice(0, 5); if(cl.length) sec.push(['Clientes', cl.map(n => ['●', n, 'Clientes', ac(`abrirClientes()`)])]);
+  const pr = D.prov.filter(x => ok(x.nombre + ' ' + (x.cuit || '') + ' ' + (x.rubro || ''))).slice(0, 5); if(false && pr.length) sec.push(['Proveedores', pr.map(x => ['●', x.nombre, [x.rubro, x.cuit].filter(Boolean).join(' · ') || 'Cuenta corriente', ac(`abrirCompras().then(() => { pvSel = '${x._id}'; renderCompras(); })`)])]);
   const fa = /\d{3,}/.test(q) ? D.fac.filter(x => ok(x.n + ' ' + x.c)).slice(0, 5) : []; if(fa.length) sec.push(['Comprobantes', fa.map(x => ['▤', x.n.trim(), `${x.c} · ${x.f || ''} · ${formatPrice(x.t)}`, ac(`abrirFacturas().then(() => { const b = document.getElementById('fc-q'); if(b){ b.value = ${js(x.n.trim().split(' ').pop())}; renderFacturas(); } })`)])]);
   const prods = [];
   CATALOGO.forEach(c => (c.productos || []).forEach(p => (p.variantes || []).forEach(vv => { if(ok(`${vv.sku} ${p.nombre} ${vv.desc}`)) prods.push({ p, v: vv }); })));
@@ -12080,7 +12086,7 @@ function buscarGeneral(v){
   if(telas.length) sec.push(['Telas', telas.slice(0, 8).map(([c, t]) => ['🧵', `${c} · ${t.nombre || ''}`, [t.color, t.ancho ? t.ancho + ' cm' : '', t.proveedor].filter(Boolean).join(' · '), `gbIr('tela', ${JSON.stringify(c).replace(/"/g, '&quot;')})`])]);
   const ots = (typeof historialOT !== 'undefined' && historialOT ? historialOT : []).filter(o => ok(`${o.numero} ${o.taller} ${(o.renglones || []).map(r => r.articulo + ' ' + (r.sku || '')).join(' ')}`));
   if(ots.length) sec.push(['Órdenes de trabajo', ots.slice(0, 6).map(o => ['📋', `${o.numero} · ${o.taller}`, new Date(o.fecha).toLocaleDateString('es-AR'), `gbIr('ot', ${JSON.stringify(o.numero).replace(/"/g, '&quot;')})`])]);
-  cont.innerHTML = sec.length ? sec.map(([t, items]) => `<div class="gb-sec">${t}</div>` + items.map(([ic, a, b, fn]) => `<div class="gb-item" onclick="${/^gbAccion/.test(fn) ? fn : fn}"><span class="gb-ic">${/\p{Extended_Pictographic}/u.test(ic) ? '•' : escaparHtml(ic)}</span><div><b>${escaparHtml(a)}</b><small>${escaparHtml(b || '')}</small></div></div>`).join('')).join('') : '<p class="note">No se encontró nada. Pruebe con “factura”, “cobrar”, “pagar”, “compra” o “stock” y un nombre.</p>';
+  cont.innerHTML = sec.length ? sec.map(([t, items]) => `<div class="gb-sec">${t}</div>` + items.map(([ic, a, b, fn]) => `<div class="gb-item" onclick="${/^gbAccion/.test(fn) ? fn : fn}"><span class="gb-ic">${/\p{Extended_Pictographic}/u.test(ic) ? '•' : escaparHtml(ic)}</span><div><b>${escaparHtml(a)}</b><small>${escaparHtml(b || '')}</small></div></div>`).join('')).join('') : '<p class="note">No se encontró nada. Pruebe con “factura” o “stock” y un nombre.</p>';
   window.__gbSel = 0; gbMarcar();
 }
 function gbAccion(i){ const f = (window.__gbAcc || [])[i]; cerrarBuscador(); if(!f) return; try{ (0, eval)(f); } catch(e){ console.error(e); } }
@@ -12968,6 +12974,7 @@ auth.onAuthStateChanged(async u => {
     if(ES_PESTANA_AGENTE) setTimeout(async () => { try{ const q = new URLSearchParams(location.search), paq = (q.get('paq') || '').split(',').filter(Boolean);
       document.title = (ES_PESTANA_AGENTE === 'auditor' ? 'Auditor' : ES_PESTANA_AGENTE === 'reclamos' ? 'Reclamos ML' : 'Director de arte') + ' · OnLineTextil';
       if(q.get('mes')) window.__audMes = q.get('mes');
+      if(true){ alert('Esta sección se quitó de la app.'); return; }
       if(!puede(permisoDeAccion(ES_PESTANA_AGENTE === 'auditor' ? 'abrirAuditor()' : ES_PESTANA_AGENTE === 'reclamos' ? 'abrirReclamosML()' : 'abrirDirectorArte()'))){ alert('No tiene permiso para este agente.'); return; }
       await abrirChatAgente(ES_PESTANA_AGENTE); for(const pq of paq) await adjuntarPaqueteAud(pq, q.get('mes') || undefined); if(paq.length) document.getElementById('da-texto').value = 'Auditar'; } catch(e){ console.error(e); } }, 600);
     if(rol === 'dueño') setTimeout(() => registrarHistorialCostos().catch(e => console.error('historial de costos', e)), 8000);
@@ -14493,7 +14500,7 @@ async function sfsGuardar(b){ const modo = (document.querySelector('input[name=s
 // listas que se pliegan: cuentas de clientes y de proveedores (en la vista de la lista, no en la ficha) y stock
 document.addEventListener('DOMContentLoaded', () => { try{
   const envolver = (nom, fn) => { const orig = window[nom]; if(typeof orig !== 'function') return; window[nom] = function(){ const r = orig.apply(this, arguments); try{ fn(); } catch(e){} return r; }; };
-  envolver('renderCtaCte', () => { const b = document.getElementById('cc-body'); if(!b) return; const enFicha = !!(typeof ccCli !== 'undefined' && ccCli); const n = b.querySelectorAll('table tr').length - 1; if(enFicha){ const d = b.parentElement; if(d && d.classList.contains('plgB')) d.open = true; return; } plegarB('cc-body', 'Ver el detalle', n > 0 ? n : null); });
+  envolver('renderCtaCte', () => { const b = document.getElementById('cc-body'); if(!b) return; const enFicha = !!(typeof ccCli !== 'undefined' && ccCli); const n = b.querySelectorAll('table tr').length - 1; if(enFicha){ const d = b.parentElement; if(d && d.classList.contains('plgB')) d.open = true; return; } plegarB('cc-body', 'Ver el detalle', n > 0 ? n : null); if(typeof ccTab !== 'undefined' && ccTab === 'cheques'){ const d = b.parentElement; if(d && d.classList.contains('plgB')) d.open = true; } });
   envolver('renderCompras', () => { const b = document.getElementById('pv-body'); if(!b) return; const enFicha = !!(typeof pvSel !== 'undefined' && pvSel); const n = b.querySelectorAll('table tr').length - 1; if(enFicha){ const d = b.parentElement; if(d && d.classList.contains('plgB')) d.open = true; return; } plegarB('pv-body', 'Ver el detalle', n > 0 ? n : null); });
   envolver('pdPintar', () => { if(typeof pdSel !== 'undefined' && pdSel) return; const box = document.getElementById('pub-cont'); if(!box || !window.__pdNums) return; const L = box.querySelector(':scope > div[style*="overflow:hidden"]'); const [a, b, c] = window.__pdNums();
     box.insertAdjacentHTML('afterbegin', `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;">${[['Por preparar', a], ['Entregados en parte', b], ['Para facturar', c]].map(([t, v]) => `<div style="border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:#fff;"><small class="note" style="margin:0;">${t}</small><div style="font-weight:800;font-size:1.2rem;">${v}</div></div>`).join('')}</div>`);
@@ -15336,8 +15343,6 @@ const PERMISOS = [
   ['produccion', '✂️ Producción (telas, cortes, órdenes, talleres, stock)'],
   ['gastos', '💸 Gastos comerciales'],
   ['facturas', '🧾 Ventas facturadas'],
-  ['ctacte', '💳 Cuentas corrientes y cobranzas (registrar cobros, ver saldos de clientes)'],
-  ['compras', '🧾 Compras, proveedores y pagos (cargar facturas, órdenes de pago, ver saldos de proveedores)'],
   ['costos', '💲 Costos (reventa, confección, calculadora)'],
   ['resultadosML', '📈 Resultados de Mercado Libre'],
   ['config', '⚙️ Configuración (listas, datos bancarios, avisos)']
@@ -15774,7 +15779,7 @@ async function adjuntarPaqueteAud(tipo, mesForzado){
   } catch(e){ procesando.error(e.message); }
 }
 // desde otras pantallas: abre el Auditor con los datos de ese mes
-async function enviarAAuditar(paquetes, mes){
+async function enviarAAuditar(paquetes, mes){ avisoQuitado(); return;
   if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('auditor', { paq: paquetes.join(','), mes: mes || '' })) return;
   window.__audMes = mes || window.__audMes; await abrirChatAgente('auditor'); for(const pq of paquetes) await adjuntarPaqueteAud(pq, window.__audMes); document.getElementById('da-texto').value = 'Auditar'; }
 // ===== Director de arte: chat con el agente de Claude (la clave de la API vive en el Worker, nunca en la app) =====
@@ -15905,9 +15910,9 @@ async function recCopiarGratis(b){ if(!window.__recCta){ alert('Elija la cuenta:
   const txt = REC_REGLAS + '\n\n' + await recContexto() + 'RECLAMO: ' + (((document.getElementById('da-texto') || {}).value || '').trim() || '(ver la captura adjunta)') + '\n(Adjunto la captura del reclamo y las fotos del comprador.)';
   try{ await navigator.clipboard.writeText(txt); dsToast('Copiado y caso guardado. Péguelo en Claude, Gemini o ChatGPT, junto con la captura y las fotos.'); } catch(e){ prompt('Copie este texto:', txt); }
   recGuardarCaso(); }
-async function abrirReclamosML(){ setTimeout(() => recCargarCasos().then(recBotonCasos), 400); if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('reclamos')) return; return abrirChatAgente('reclamos'); }
-async function abrirDirectorArte(){ if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('arte')) return; return abrirChatAgente('arte'); }
-async function abrirAuditor(paquetes){ if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('auditor', paquetes && paquetes.length ? { paq: paquetes.join(',') } : {})) return; await abrirChatAgente('auditor'); if(paquetes && paquetes.length) for(const pq of paquetes) await adjuntarPaqueteAud(pq); }
+async function abrirReclamosML(){ avisoQuitado(); return; setTimeout(() => recCargarCasos().then(recBotonCasos), 400); if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('reclamos')) return; return abrirChatAgente('reclamos'); }
+async function abrirDirectorArte(){ avisoQuitado(); return; if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('arte')) return; return abrirChatAgente('arte'); }
+async function abrirAuditor(paquetes){ avisoQuitado(); return; if(!ES_PESTANA_AGENTE && abrirAgenteEnPestana('auditor', paquetes && paquetes.length ? { paq: paquetes.join(',') } : {})) return; await abrirChatAgente('auditor'); if(paquetes && paquetes.length) for(const pq of paquetes) await adjuntarPaqueteAud(pq); }
 async function abrirChatAgente(agente){
   if(daAgente !== agente){ daChat = null; daProds = []; daImgs = []; daDocs = []; }
   daAgente = agente;
@@ -23927,7 +23932,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-18-v515';
+const APP_VERSION = '2026-12-21-v518';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
