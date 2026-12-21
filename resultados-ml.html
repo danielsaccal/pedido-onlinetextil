@@ -635,6 +635,8 @@ function autoZonas(){
   }
   if(changed)saveZ();
 }
+// recalcula costos y vuelve a marcar las ventas para revisar (sin esto, una venta corregida seguia en la lista hasta recargar)
+function recalcularCostos(){aplicarCostos();try{marcarSospechosas();marcarRaros();marcarAnuladas();}catch(e){console.error(e);}}
 function applyCadete(){
   aplicarEquivalencias();applyCadeteBase();aplicarCostos();marcarSospechosas();marcarRaros();marcarAnuladas();
 }
@@ -718,7 +720,7 @@ let MODO_COSTO='fecha'; // siempre el costo vigente el dia de cada venta
 function costoUnit(base,fecha){const h=COSTOS[String(base||'').toUpperCase()];if(!h||!h.length)return null;
   const actual=h[h.length-1].costo; if(MODO_COSTO==='actual')return actual;
   const f=fechaISO(fecha);let c=null;for(const x of h){if(x.fecha<=f)c=x.costo;else break;}return c!=null?c:h[0].costo;}
-function cambiarModoCosto(v){MODO_COSTO=v;try{localStorage.setItem('ml.modoCosto',v);}catch(e){}aplicarCostos();render();}
+function cambiarModoCosto(v){MODO_COSTO=v;try{localStorage.setItem('ml.modoCosto',v);}catch(e){}recalcularCostos();render();}
 function aplicarCostos(){for(const d of DATA)for(const o of d.rows){
   const esVenta=o.tipo==='Venta'&&o.pcd>0;const cu=esVenta&&o.unid?costoUnit(o.skuBase,o.fecha):null;
   o.costo=cu!=null?cu*o.unid:null;o.gan=o.costo!=null?o.neto-o.costo:null;o.ganPct=o.gan!=null&&o.costo>0?o.gan/o.costo:null;
@@ -903,7 +905,7 @@ $('file').addEventListener('change',async ev=>{
       procesando('Guardando…'); }
     const existed=DATA.some(x=>x.id===d.id);
     DATA=DATA.filter(x=>x.id!==d.id); DATA.push(d); DATA.sort((a,b)=>a.periodo.localeCompare(b.periodo));
-    shown=200; aplicarCostos(); render();
+    shown=200; recalcularCostos(); render();
     alertOk(mesTxt(d.periodo)+' de '+cuenta+': '+rows.length.toLocaleString('es-AR')+' operaciones leídas. Guardando en la base… no cierres la página.');
     procesando.texto('Guardando '+mesTxt(d.periodo)+' de '+cuenta+' · '+rows.length.toLocaleString('es-AR')+' operaciones…');
     const ok=await saveEntry(d);
@@ -1407,7 +1409,7 @@ async function confirmarVenta(op,sku){
   CONFIRMADAS[String(op)+'|'+sku]={por:((firebase.auth().currentUser||{}).email||''),fecha:new Date().toISOString(),como:'una'};
   try{await db.collection('config').doc('ml_confirmadas').set({ops:CONFIRMADAS});}catch(e){showErr('No se pudo guardar: '+e.message);return;}
   allRows().forEach(x=>{ if(String(x.op)===String(op)&&String(x.skuBaseML||x.skuBase)===String(sku)) x.raro=null; });
-  try{ aplicarCostos(); }catch(e){} render(); alertOk('✓ Venta marcada como bien: sale de la lista');
+  try{ recalcularCostos(); }catch(e){} render(); alertOk('✓ Venta marcada como bien: sale de la lista');
 }
 // cambiar el SKU desde el detalle de una venta: solo esta venta o todas las de ese SKU de la cuenta
 function cambiarSkuAca(btn,op,cta,sku){ const w=btn.closest('.corr-wrap'); let c=w.querySelector('.sku-form'); if(c){c.remove();return;}
@@ -1657,14 +1659,14 @@ async function aplicarCostoTodas(sku, nUV){
     if(hs.length&&sel.some(x=>!x.id)){alert('Faltan datos del historial: recargue la página (Ctrl + Shift + R) y vuelva a intentar.');return;}
     const antes=sel.map(x=>x.costo), ultimo=(COSTOS[sku]||[]).slice(-1)[0], tocaActual=!hs.length||sel.includes(ultimo);
     if(hs.length) sel.forEach(x=>x.costo=n); else COSTOS[sku]=[{id:null,fecha:'2000-01-01',costo:n,creado:Date.now()}];
-    aplicarCostos(); render(); if(window.__pantallaML==='diag')renderDiagnostico();
+    recalcularCostos(); render(); if(window.__pantallaML==='diag')renderDiagnostico();
     procesando('Guardando el costo…');
     (async()=>{ try{
       if(hs.length){ const lote=db.batch(); sel.forEach(x=>lote.set(db.collection('historial_costos').doc(x.id),{costo:n,costoAnterior:antes[sel.indexOf(x)],corregido:new Date().toISOString()},{merge:true})); await lote.commit(); }
       else{ const r=await db.collection('historial_costos').add({sku,fecha:'2000-01-01',costo:n,desglose:{reventa:true,desde:'resultados-ml corregir'},creado:Date.now()}); if(COSTOS[sku]&&COSTOS[sku][0])COSTOS[sku][0].id=r&&r.id; }
       if(tocaActual){ const d=await db.collection('config').doc('costos_reventa').get(); const c=d.exists?(d.data().c||{}):{}; if(c[sku]!==undefined||!hs.length){ await db.collection('config').doc('costos_reventa').set({c:{[sku]:nUV},actualizado:new Date().toISOString()},{merge:true}); } } // solo si el SKU es de reventa (los fabricados toman el costo de produccion)
       procesando.listo('✓ '+(hs.length?sel.length+' registro(s) corregidos':'Costo creado'));
-    }catch(e){ if(hs.length) sel.forEach((x,k)=>x.costo=antes[k]); else delete COSTOS[sku]; aplicarCostos(); render(); procesando.error(e.message); alert('No se pudo guardar: '+e.message+'. Se volvió al costo anterior.'); } })();
+    }catch(e){ if(hs.length) sel.forEach((x,k)=>x.costo=antes[k]); else delete COSTOS[sku]; recalcularCostos(); render(); procesando.error(e.message); alert('No se pudo guardar: '+e.message+'. Se volvió al costo anterior.'); } })();
     return;
     render(); if(window.__pantallaML==='diag')renderDiagnostico();
   };
@@ -1677,12 +1679,12 @@ async function corregirDudosos(skus){
   const ventas=filas.reduce((a,f)=>a+f.g.n,0);
   const det=cambios.slice(0,25).map(c=>`${c.s} · ${c.x.fecha.split('-').reverse().join('/')}: ${fmt(c.x.costo)} → ${fmt(c.nuevo)}`).join('\n')+(cambios.length>25?`\n… y ${cambios.length-25} más`:'');
   if(!confirm(`Se van a corregir ${cambios.length} registro(s) del historial de ${filas.length} SKU (${ventas} ventas se recalculan):\n\n${det}\n\n¿Aplicar?`))return;
-  const ant=cambios.map(c=>c.x.costo); cambios.forEach(c=>{c.x.costo=c.nuevo;}); aplicarCostos(); render(); if(window.__pantallaML==='diag')renderDiagnostico();
+  const ant=cambios.map(c=>c.x.costo); cambios.forEach(c=>{c.x.costo=c.nuevo;}); recalcularCostos(); render(); if(window.__pantallaML==='diag')renderDiagnostico();
   procesando('Guardando los costos…');
   try{
     for(let i=0;i<cambios.length;i+=400){const lote=db.batch();cambios.slice(i,i+400).forEach(c=>lote.set(db.collection('historial_costos').doc(c.x.id),{costo:c.nuevo,costoAnterior:c.x.costo,corregido:new Date().toISOString()},{merge:true}));await lote.commit();}
     procesando.listo('✓ '+cambios.length+' registros corregidos');
-  }catch(e){cambios.forEach((c,k)=>{c.x.costo=ant[k];});aplicarCostos();render();procesando.error(e.message);alert('No se pudo corregir: '+e.message+'. Se volvió a los costos anteriores.');return;}
+  }catch(e){cambios.forEach((c,k)=>{c.x.costo=ant[k];});recalcularCostos();render();procesando.error(e.message);alert('No se pudo corregir: '+e.message+'. Se volvió a los costos anteriores.');return;}
 }
 // ===== Stock: las ventas del reporte descuentan stock (Full si salio de Full; si no, local y deposito) desde la fecha de inicio del control =====
 // se guarda lo ya aplicado por cuenta y mes (ml_stock_aplicado): si se vuelve a cargar el reporte, solo se aplica la diferencia
