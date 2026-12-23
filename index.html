@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 21/12 v518</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 23/12 v519</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -6948,12 +6948,16 @@ function itRepartir(tg, b, f, x){
 }
 function itVal(c, k){ const e = document.querySelector(`.${c}[data-k="${k}"]`); return Math.max(0, parseInt(e && e.value, 10) || 0); }
 // plan de la entrega: por orden, que renglones bajan y cuanto; productos no pedidos; balance de tela de cada orden
+// v519: eleccion por producto cuando la entrega supera lo pendiente de la orden mas vieja y hay otra orden con ese producto
+let itElecciones = {};
 function itPlan(){
   const t = document.getElementById('it-taller').value, ords = itOrdsTaller(t), map = new Map(), lineas = [], mas = [];
   const g0 = o => { let g = map.get(o._docId); if(!g){ g = { o, items: [], extras: [] }; map.set(o._docId, g); } return g; };
   itFilas.forEach((g, k) => { const b = itVal('it-b', k), f = itVal('it-f', k), x = itVal('it-x', k); if(!b && !f && !x) return;
-    const tot = g.tg.reduce((s, z) => s + z.pend, 0); if(b + f > tot) mas.push(`${g.articulo}: quedan ${tot} pendientes y está cargando ${b + f}.`);
-    const rep = itRepartir(g.tg, b, f, x);
+    const cerrar = itElecciones[k] === 'cerrar' && g.tg.length, tg = cerrar ? [g.tg[0]] : g.tg;
+    const tot = tg.reduce((s, z) => s + z.pend, 0), ult = tg.length ? tg[tg.length - 1].o : null;
+    if(b + f > tot && !cerrar) mas.push(`${g.articulo}: pidió ${tot} y llegan ${b + f}. Las ${b + f - tot} de más quedan en ${ult ? ult.numero : 'la orden'}.`);
+    const rep = itRepartir(tg, b, f, x);
     rep.forEach(a => g0(a.o).items.push({ i: a.i, b: a.b, f: a.f, x: a.x }));
     lineas.push(`<b>${escaparHtml(g.articulo)}</b>: ` + rep.map(a => { const q = a.b + a.f + a.x, queda = a.pend - q; return `${q} de ${escaparHtml(a.o.numero)} (${queda > 0 ? 'quedan ' + queda : queda < 0 ? (-queda) + ' más de lo pedido' : 'completa'})`; }).join(' + ')); });
   let error = '';
@@ -7008,10 +7012,15 @@ function itNoPedidoQuitar(j){ itExtra[j] = null; const tr = document.querySelect
 async function registrarIngresoTaller(){
   const err = document.getElementById('it-error'); err.style.display = 'none';
   const t = document.getElementById('it-taller').value;
+  itElecciones = {}; const aCerrar = new Map();
+  for(const [k, g] of itFilas.entries()){ const q = itVal('it-b', k) + itVal('it-f', k); if(!g || !g.tg || g.tg.length < 2 || q <= g.tg[0].pend) continue;
+    const o0 = g.tg[0].o, sig = [...new Set(g.tg.slice(1).map(z => z.o.numero))], n = q - g.tg[0].pend;
+    const r = await dsElegir(`${g.articulo}: ${o0.numero} pedía ${g.tg[0].pend} y llegan ${q} (${n} de más).\n${sig.join(', ')} también tiene${sig.length > 1 ? 'n' : ''} ${g.articulo} pendiente.`, `Pasar las ${n} a ${sig[0]}${sig.length > 1 ? ' y siguientes' : ''}`, `Dejar las ${n} en ${o0.numero} y cerrarla`);
+    if(!r) return; if(r === 'b'){ itElecciones[k] = 'cerrar'; aCerrar.set(o0._docId, o0); } }
   const P = itPlan();
   if(P.error){ err.textContent = P.error; err.style.display = 'block'; return; }
   if(!P.map.size){ err.textContent = 'Cargue al menos una cantidad.'; err.style.display = 'block'; return; }
-  if(P.mas.length && !await dsConfirm(P.mas.join('\n') + '\n\n¿Registrar igual? Lo que sobra se anota en la orden más nueva.')) return;
+  if(P.mas.length && !await dsConfirm(P.mas.join('\n') + '\n\n¿Registrar igual?')) return;
   const detalle = [];
   const fv = (document.getElementById('it-fecha') || {}).value;
   const fechaRecepcion = fv ? new Date(fv + 'T' + new Date().toTimeString().slice(0, 8)).toISOString() : new Date().toISOString();
@@ -7026,6 +7035,7 @@ async function registrarIngresoTaller(){
       await db.collection('ordenes_trabajo').doc(id).update({ renglones: nuevos, entregas });
       o.renglones = nuevos; o.entregas = entregas;
     }
+    for(const [id, o] of aCerrar){ try{ const m = calcularMerma([o]); await db.collection('ordenes_trabajo').doc(id).update({ cerrada: true, cerradaFecha: new Date().toISOString(), merma: m }); o.cerrada = true; o.merma = m; } catch(e){ console.error('cerrar', e); } }
     const fi = document.getElementById('it-foto').files[0];
     const remitoFoto = fi ? await fotoRemito(fi) : null;
     const refIng = await db.collection('ingresos_taller').add({ taller: t, fecha: fechaRecepcion, nota: document.getElementById('it-nota').value.trim(), detalle, ...(remitoFoto ? { remitoFoto } : {}) });
@@ -7033,10 +7043,10 @@ async function registrarIngresoTaller(){
     for(const d of detalle){ if(d.sku && d.buenas > 0){ try{ await moverStock(d.sku, d.buenas, 'entrega del taller', `${t} · ${d.orden}`); } catch(e){ console.error('stock', e); } } }
     const tb = detalle.reduce((s, d) => s + d.buenas, 0), tf = detalle.reduce((s, d) => s + d.falladas, 0);
     const tx = detalle.reduce((s, d) => s + (d.faltantes || 0), 0);
-    alert(`Entrega registrada: ${tb} buenas${tf ? `, ${tf} falladas` : ''}${tx ? `, ${tx} que no entrega` : ''}.`);
+    alert(`Entrega registrada: ${tb} buenas${tf ? `, ${tf} falladas` : ''}${tx ? `, ${tx} que no entrega` : ''}.${aCerrar.size ? ' Orden cerrada: ' + [...aCerrar.values()].map(o => o.numero).join(', ') + '.' : ''}`);
     document.getElementById('it-nota').value = '';
     renderIngresoTaller();
-    if(tb > 0 && puede('compras') && await dsConfirm(`¿Cargar ahora la factura de compra de ${t} por esta entrega? (para después poder pagarla)`)){ try{ await facturaDesdeIngreso(refIng.id, t, detalle); } catch(e){ alert('No se pudo abrir la factura: ' + e.message); } }
+    if(false && tb > 0 && puede('compras') && await dsConfirm(`¿Cargar ahora la factura de compra de ${t} por esta entrega? (para después poder pagarla)`)){ try{ await facturaDesdeIngreso(refIng.id, t, detalle); } catch(e){ alert('No se pudo abrir la factura: ' + e.message); } }
     else { try{ ofrecerDifusion(detalle.filter(d => d.sku && d.buenas > 0).map(d => d.sku)); } catch(e){ console.error(e); } }
   } catch(e){ err.textContent = 'No se pudo registrar: ' + e.message; err.style.display = 'block'; }
 }
@@ -23932,7 +23942,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-21-v518';
+const APP_VERSION = '2026-12-23-v519';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
