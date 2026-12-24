@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 23/12 v519</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 24/12 v520</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2480,6 +2480,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
         <select id="gs-mes" onchange="renderGastos()" style="padding:9px;border:1px solid var(--line);border-radius:10px;"></select>
         <select id="gs-fconc" onchange="renderGastos()" style="padding:9px;border:1px solid var(--line);border-radius:10px;"></select>
         <input id="gs-buscar" placeholder="🔍 Buscar" oninput="{const b=document.getElementById('gs-buscar2');if(b)b.value=this.value;}renderGastos()" style="flex:1;min-width:150px;padding:9px;border:1px solid var(--line);border-radius:10px;">
+        <button type="button" class="btn-mini" onclick="unAbrir()" title="Juntar conceptos, medios de pago o proveedores escritos de distintas formas">🔗 Unificar nombres</button>
       </div>
       <div id="gs-resumen"></div>
       <input id="gs-buscar2" placeholder="🔍 Buscar un gasto (proveedor, concepto, monto o fecha) en el mes elegido" oninput="document.getElementById('gs-buscar').value=this.value;renderGastos();if(this.value)document.getElementById('gs-det').open=true;" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:4px 0 8px;">
@@ -13437,10 +13438,51 @@ function leerComprobante(file){
   if(/^image\//.test(file.type)) return fotoRemito(file).then(d => ({ tipo: 'imagen', data: d, nombre: file.name }));
   return new Promise((res, rej) => { if(file.size > 700000){ rej(new Error('El PDF es muy grande (máximo 700 KB). Sacale una foto o comprimilo.')); return; } const r = new FileReader(); r.onload = () => res({ tipo: 'pdf', data: r.result, nombre: file.name }); r.onerror = rej; r.readAsDataURL(file); });
 }
+// ===== v520: nombres repetidos en gastos (Flete / Fletes / FLETE): unificar y evitar que se repitan =====
+const UN_CAMPOS = [['concepto', 'Conceptos', () => CONCEPTOS_BASE], ['medio', 'Medios de pago', () => MEDIOS_BASE], ['quien', 'Proveedores / quién', () => []]];
+// orden de preferencia: mas usado; si empatan, el que empieza con mayuscula y el mas corto
+function unOrden(a, b){ return (b[1] - a[1]) || ((/^[A-ZÁÉÍÓÚÑ]/.test(b[0]) ? 1 : 0) - (/^[A-ZÁÉÍÓÚÑ]/.test(a[0]) ? 1 : 0)) || (a[0].length - b[0].length); }
+function unClave(v){ return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ ]+/g, ' ').split(/\s+/)
+  .filter(w => w && !['banco', 'de', 'del', 'la', 'el', 'los', 'las', 'y'].includes(w))
+  .map(w => w.length > 4 && /[lrndz]es$/.test(w) ? w.slice(0, -2) : w.length > 3 && /s$/.test(w) ? w.slice(0, -1) : w).join(' '); }
+// el nombre con que queda un valor: el ya usado mas veces con la misma clave (o el de la lista base)
+function unCanon(campo, v){ const t = String(v || '').trim(); if(!t) return t; const k = unClave(t); if(!k) return t;
+  const def = UN_CAMPOS.find(c => c[0] === campo), cnt = new Map();
+  (def ? def[2]() : []).forEach(x => { if(unClave(x) === k) cnt.set(x, (cnt.get(x) || 0) + 0.5); });
+  (gastos || []).forEach(g => { const x = String(g[campo] || '').trim(); if(x && unClave(x) === k) cnt.set(x, (cnt.get(x) || 0) + 1); });
+  if(!cnt.size) return t; return [...cnt.entries()].sort(unOrden)[0][0]; }
+function unGrupos(){ const out = [];
+  UN_CAMPOS.forEach(([campo, tit, base]) => { const M = new Map();
+    (gastos || []).forEach(g => { const x = String(g[campo] || '').trim(); if(!x) return; const k = unClave(x); if(!k) return; const m = M.get(k) || new Map(); m.set(x, (m.get(x) || 0) + 1); M.set(k, m); });
+    M.forEach((m, k) => { if(m.size < 2) return; const vs = [...m.entries()].sort(unOrden); const b0 = base().find(x => m.has(x)); out.push({ campo, tit, k, vs, queda: b0 || vs[0][0] }); }); });
+  return out; }
+let unLista = [];
+function unAbrir(){ unLista = unGrupos();
+  if(!unLista.length){ dsToast('No hay nombres repetidos en los gastos.'); return; }
+  let html = '', ult = '';
+  unLista.forEach((g, i) => { if(g.tit !== ult){ html += `<div style="font-weight:700;color:var(--purple);margin:10px 0 4px;">${escaparHtml(g.tit)} parecidos</div>`; ult = g.tit; }
+    html += `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);"><input type="checkbox" class="un-sel" data-i="${i}" checked>
+      <span style="flex:1;min-width:180px;font-size:.88rem;">${g.vs.map(([v, n]) => `${escaparHtml(v)} <span class="note" style="margin:0;">(${n})</span>`).join(' · ')}</span>
+      <span style="font-size:.8rem;">→ queda</span><select class="un-q" data-i="${i}" style="padding:6px;border:1px solid var(--line);border-radius:8px;">${g.vs.map(([v]) => `<option${v === g.queda ? ' selected' : ''}>${escaparHtml(v)}</option>`).join('')}</select></div>`; });
+  pvModal('Unificar nombres', `<p class="note" style="margin:0 0 6px;">Destilde los que no son lo mismo. Solo cambian los nombres: montos y fechas no se tocan.</p>${html}
+    <button type="button" class="btn btn-gold" style="margin-top:12px;" onclick="unAplicar()">Unificar los tildados</button>`); }
+async function unAplicar(){ const cambios = [];
+  document.querySelectorAll('.un-sel').forEach(c => { if(!c.checked) return; const g = unLista[+c.dataset.i], q = (document.querySelector(`.un-q[data-i="${c.dataset.i}"]`) || {}).value || g.queda;
+    (gastos || []).forEach(x => { const v = String(x[g.campo] || '').trim(); if(v && v !== q && unClave(v) === g.k) cambios.push({ id: x._id, campo: g.campo, antes: x[g.campo], despues: q }); }); });
+  if(!cambios.length){ alert('No hay nada tildado para unificar.'); return; }
+  if(!await dsConfirm(`Se van a renombrar ${cambios.length} dato${cambios.length > 1 ? 's' : ''} en los gastos. ¿Seguir?`)) return;
+  const guardar = async (lista, campoV) => { for(let i = 0; i < lista.length; i += 400){ const b = db.batch(); lista.slice(i, i + 400).forEach(c => b.set(db.collection('gastos').doc(c.id), { [c.campo]: c[campoV] }, { merge: true })); await b.commit(); } };
+  try{ await guardar(cambios, 'despues');
+    try{ await db.collection('gastos_unificaciones').add({ fecha: new Date().toISOString(), por: (usuarioActual && usuarioActual.email) || '', cambios }); } catch(e){ console.error(e); }
+  } catch(e){ alert('No se pudo unificar: ' + e.message); return; }
+  try{ cerrarPublicar(); } catch(e){}
+  await cargarGastos(); renderGastos();
+  dsToast(`Listo: ${cambios.length} nombre${cambios.length > 1 ? 's' : ''} unificado${cambios.length > 1 ? 's' : ''}`, { ms: 12000, deshacer: async () => { try{ await guardar(cambios, 'antes'); await cargarGastos(); renderGastos(); dsToast('Deshecho'); } catch(e){ alert('No se pudo deshacer: ' + e.message); } } }); }
 async function guardarGasto(){
   if(await mesBloqueado(document.getElementById('gs-fecha').value)) return;
   const g = { fecha: document.getElementById('gs-fecha').value, monto: numAr(document.getElementById('gs-monto').value), concepto: document.getElementById('gs-concepto').value.trim(), medio: document.getElementById('gs-medio').value.trim(), quien: document.getElementById('gs-quien').value.trim(), nota: document.getElementById('gs-nota').value.trim(), enML: document.getElementById('gs-enml').checked, tipo: document.getElementById('gs-tipo').value };
   if(!g.fecha || !(g.monto > 0) || !g.concepto){ alert('Completá fecha, monto y concepto.'); return; }
+  g.concepto = unCanon('concepto', g.concepto); g.medio = unCanon('medio', g.medio); g.quien = unCanon('quien', g.quien);
   if(!g.tipo && !g.enML){ alert('Elegí el tipo de gasto: fijo o variable.'); return; }
   const btn = document.getElementById('gs-btn'); btn.disabled = true; btn.textContent = 'Guardando…';
   try{
@@ -13577,7 +13619,7 @@ async function gvGuardar(){
   if(!await dsConfirm(`¿Guardar ${ok.length} gasto${ok.length > 1 ? 's' : ''} por ${formatPrice(tot)}?`)) return;
   const btn = document.getElementById('gv-btn'); btn.disabled = true; btn.textContent = 'Guardando…';
   try{ const ahora = new Date().toISOString(), por = (usuarioActual && usuarioActual.email) || '', b = db.batch();
-    ok.forEach(g => b.set(db.collection('gastos').doc(), { ...g, creado: ahora, actualizado: ahora, cargadoPor: por }));
+    ok.forEach(g => b.set(db.collection('gastos').doc(), { ...g, ...(g.concepto ? { concepto: unCanon('concepto', g.concepto) } : {}), ...(g.medio ? { medio: unCanon('medio', g.medio) } : {}), ...(g.quien ? { quien: unCanon('quien', g.quien) } : {}), creado: ahora, actualizado: ahora, cargadoPor: por }));
     await b.commit();
     document.getElementById('gv-tb').innerHTML = ''; gvAgregar(null, 3);
     await cargarGastos(); renderGastos(); listasGastos();
@@ -23942,7 +23984,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-23-v519';
+const APP_VERSION = '2026-12-24-v520';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
