@@ -2097,6 +2097,17 @@ function abrirEnApp(ir,param,valor){
   m.style.display='flex';$('appModalEstado').textContent='';
   $('appFrame').src='./?embed=1&ir='+ir+'&'+param+'='+encodeURIComponent(valor)+'&v='+Date.now();
 }
+// historial de costos de reventa con la docena (media docena, par) guardada como si fuera una unidad: se divide por la unidad de venta.
+// Compara contra el costo actual por unidad de la app (config/costos_ultimo). Solo reventa. Se repite en cada carga (si ya esta bien, no hace nada).
+async function arreglarUnidadesML(ult){try{const cambios=[];
+  Object.entries(COSTOS).forEach(([k,a])=>{if(TIPO[k]!=='rev')return;const f=cantUV(k);if(!(f>1))return;const act=+(ult||{})[k];if(!(act>0))return;
+    a.forEach(x=>{if(!(x.costo>0)||!x.id)return;const r=x.costo/act;if(Math.abs(r-f)/f<0.08)cambios.push({x,antes:x.costo,nuevo:Math.round(x.costo/f*100)/100});});});
+  if(!cambios.length)return;
+  for(let i=0;i<cambios.length;i+=400){const lote=db.batch();cambios.slice(i,i+400).forEach(c=>lote.set(db.collection('historial_costos').doc(c.x.id),{costo:c.nuevo,costoAnterior:c.antes,corregido:new Date().toISOString(),motivo:'unidad de venta (ML)'},{merge:true}));await lote.commit();}
+  cambios.forEach(c=>c.x.costo=c.nuevo);
+  const skus=[...new Set(cambios.map(c=>String(Object.keys(COSTOS).find(k=>COSTOS[k].includes(c.x))||'')))].filter(Boolean);
+  setTimeout(()=>alert(`Se corrigieron ${cambios.length} costo(s) del historial que tenían la docena guardada como si fuera una unidad (${skus.slice(0,8).join(', ')}${skus.length>8?'…':''}). Los resultados ya usan el costo correcto.`),500);
+}catch(e){console.error('arreglo unidades',e);}}
 function cerrarApp(){const m=$('appModal');if(m){m.style.display='none';$('appFrame').src='about:blank';}refrescarCostos();}
 async function refrescarCostos(){
   try{NAMES=(await idbApp('nombres_sku'))||NAMES;MOTIVOS=(await idbApp('motivos_sin_costo'))||{};TIPO=(await idbApp('tipo_sku'))||TIPO;KITS=(await idbApp('kits_sku'))||KITS;}catch(e){}
@@ -2477,7 +2488,7 @@ firebase.auth().onAuthStateChanged(async u=>{
       const porDia=[];a.forEach(x=>{const prev=porDia[porDia.length-1];if(prev&&prev.fecha===x.fecha){
         const elegir=(x.creado&&prev.creado)?x:(ult[k]!=null&&Math.abs(x.costo-ult[k])<0.5?x:(ult[k]!=null&&Math.abs(prev.costo-ult[k])<0.5?prev:x));porDia[porDia.length-1]=elegir;}else porDia.push(x);});
       m[k]=porDia;});
-    COSTOS=m;}catch(e){}
+    COSTOS=m; await arreglarUnidadesML(ult);}catch(e){}
   await conTope(cargarZonas(),10000);
   procesando('Cargando los meses guardados…');
   await conTope(cargarReclamos(),10000);

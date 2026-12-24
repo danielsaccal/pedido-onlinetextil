@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 24/12 v521</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 24/12 v522</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -8342,9 +8342,10 @@ async function deshacerArregloHistorial(){ const cs = window.__ahCambios || []; 
     histCostos = null; window.__ahCambios = []; try{ cerrarPublicar(); } catch(e){} dsToast('Deshecho: el historial quedó como estaba.'); } catch(e){ alert('No se pudo deshacer: ' + e.message); } }
 async function arregloHistorialUnidadesUnaVez(){
   if(typeof esDueno !== 'function' || !esDueno()) return;
-  const ref = db.collection('config').doc('arreglos'), d = await ref.get(); if(d.exists && d.data().historialUnidades2412) return;
+  const ref = db.collection('config').doc('arreglos'), d = await ref.get(); if(d.exists && d.data().historialUnidades2412b) return;
+  if(typeof CATALOGO === 'undefined' || !CATALOGO.length) return; // sin catalogo no se sabe la unidad de venta: se reintenta en la proxima entrada
   const cambios = await arreglarHistorialUnidades(null);
-  await ref.set({ historialUnidades2412: new Date().toISOString() }, { merge: true });
+  await ref.set({ historialUnidades2412b: new Date().toISOString() }, { merge: true });
   mostrarArregloHistorial(cambios);
 }
 // al cambiar la unidad de venta: si el costo cargado quedo igual (ya era de la unidad nueva), el historial viejo queda en la unidad anterior y se corrige
@@ -24023,7 +24024,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-24-v521';
+const APP_VERSION = '2026-12-24-v522';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
