@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 24/12 v520</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 24/12 v521</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -8312,6 +8312,45 @@ async function actualizarTodasDescripciones(){
 }
 // una sola vez: todo el historial de costos pasa a tener el costo actual de cada SKU (ventas facturadas y Resultados ML usan el costo de hoy para el pasado)
 
+// ===== v521: historial de costos de reventa guardado en la unidad equivocada (docena como unidad: x12; media docena x6; par x2) =====
+// Solo productos de reventa. Corrige un registro cuando es exactamente el factor de la unidad de venta del costo actual por unidad.
+// factores: { SKU: k } para usar un factor puntual (cambio de unidad); sin factores, k = cantidad de la unidad de venta actual.
+async function arreglarHistorialUnidades(skus, factores){
+  if(!esDueno()) return [];
+  if(costosReventa === null) await cargarCostosReventa(); if(kitsDatos === null) await cargarKits(); if(fabricacion === null) await cargarFabricacion();
+  try{ await cargarUnidadesVenta(); } catch(e){}
+  const filtro = skus ? new Set(skus.map(x => String(x).toUpperCase())) : null;
+  const esReventa = S => (costosReventa || {})[S] > 0 && !(kitsDatos && kitsDatos[S]) && !(fabricacion && fabricacion.vinculos && fabricacion.vinculos[S] && fabricacion.vinculos[S].articulo) && !codTela(S);
+  const snap = await db.collection('historial_costos').get(), cambios = [];
+  snap.docs.forEach(d => { const v = d.data(), S = String(v.sku || '').toUpperCase(), c = +v.costo; if(!S || !(c > 0) || (filtro && !filtro.has(S)) || !esReventa(S)) return;
+    const act = costoUnidadSku(S); if(!(act > 0)) return;
+    const k = factores && factores[S] ? factores[S] : cantUnidadVenta(unidadVentaSku(S)); if(!(k > 0) || Math.abs(k - 1) < 0.01) return;
+    const r = c / act; if(Math.abs(r - k) / k >= 0.08) return;
+    cambios.push({ id: d.id, sku: S, fecha: v.fecha, antes: c, despues: Math.round(c / k * 100) / 100, k }); });
+  for(let i = 0; i < cambios.length; i += 400){ const b = db.batch(); cambios.slice(i, i + 400).forEach(x => b.set(db.collection('historial_costos').doc(x.id), { costo: x.despues, costoAnterior: x.antes, corregido: new Date().toISOString(), motivo: 'unidad de venta' }, { merge: true })); await b.commit(); }
+  if(cambios.length){ histCostos = null; try{ await db.collection('historial_costos_arreglos').add({ fecha: new Date().toISOString(), cambios }); } catch(e){} }
+  return cambios;
+}
+function mostrarArregloHistorial(cambios){ if(!cambios || !cambios.length) return; window.__ahCambios = cambios;
+  const porSku = {}; cambios.forEach(x => (porSku[x.sku] = porSku[x.sku] || []).push(x));
+  const f = x => String(x.fecha || '').split('-').reverse().join('/');
+  pvModal('Historial de costos corregido', `<p class="note" style="margin:0 0 8px;">Estos registros tenían el costo de la ${'docena'} (o media docena / par) guardado como si fuera de una unidad. Se dividieron. Resultados ML y ventas facturadas se recalculan solos. Costos y precios actuales no cambiaron.</p>
+    <div style="max-height:50vh;overflow:auto;font-size:.85rem;">${Object.entries(porSku).map(([S, xs]) => `<div style="border-top:1px solid var(--line);padding:6px 0;"><b>${escaparHtml(S)}</b>: ${xs.slice(0, 6).map(x => `${f(x)} ${formatPrice(x.antes)} → <b>${formatPrice(x.despues)}</b> (÷${x.k})`).join(' · ')}${xs.length > 6 ? ` · y ${xs.length - 6} más` : ''}</div>`).join('')}</div>
+    <div style="display:flex;gap:8px;margin-top:12px;"><button type="button" class="btn btn-gold" style="flex:1;" onclick="cerrarPublicar()">OK</button><button type="button" class="btn btn-ghost" style="width:auto;padding:10px 16px;" onclick="deshacerArregloHistorial()">Deshacer</button></div>`); }
+async function deshacerArregloHistorial(){ const cs = window.__ahCambios || []; if(!cs.length) return;
+  try{ for(let i = 0; i < cs.length; i += 400){ const b = db.batch(); cs.slice(i, i + 400).forEach(x => b.set(db.collection('historial_costos').doc(x.id), { costo: x.antes, costoAnterior: x.despues, corregido: new Date().toISOString(), motivo: 'deshacer unidad de venta' }, { merge: true })); await b.commit(); }
+    histCostos = null; window.__ahCambios = []; try{ cerrarPublicar(); } catch(e){} dsToast('Deshecho: el historial quedó como estaba.'); } catch(e){ alert('No se pudo deshacer: ' + e.message); } }
+async function arregloHistorialUnidadesUnaVez(){
+  if(typeof esDueno !== 'function' || !esDueno()) return;
+  const ref = db.collection('config').doc('arreglos'), d = await ref.get(); if(d.exists && d.data().historialUnidades2412) return;
+  const cambios = await arreglarHistorialUnidades(null);
+  await ref.set({ historialUnidades2412: new Date().toISOString() }, { merge: true });
+  mostrarArregloHistorial(cambios);
+}
+// al cambiar la unidad de venta: si el costo cargado quedo igual (ya era de la unidad nueva), el historial viejo queda en la unidad anterior y se corrige
+async function arreglarHistorialTrasUnidad(conv){ try{ const fac = {}; (conv || []).forEach(x => { const a = cantUnidadVenta(x.antes || ''), d = cantUnidadVenta(x.despues || ''); if(a > 0 && d > 0 && a !== d) fac[String(x.S).toUpperCase()] = d / a; });
+    const sk = Object.keys(fac); if(!sk.length) return; await registrarHistorialCostos().catch(() => {}); const cambios = await arreglarHistorialUnidades(sk, fac); if(cambios.length) dsToast(`Historial de costos corregido en ${cambios.length} registro${cambios.length > 1 ? 's' : ''} (unidad de venta)`); } catch(e){ console.error('historial unidad', e); } }
+
 // ===== Revisar el historial de costos de TODOS los SKU: registros que difieren x12, x6, x2 (o mas de 3 veces) del costo actual =====
 let rhFilas = [];
 async function abrirRevisarHistorial(){
@@ -8336,7 +8375,7 @@ async function abrirRevisarHistorial(){
 async function corregirHistorialSel(){
   const sel = [...document.querySelectorAll('.rh-sel:checked')].map(x => rhFilas[+x.dataset.i]); const n = sel.reduce((a, f) => a + f.malos.length, 0);
   if(!n || !await dsConfirm(`Se van a corregir ${n} registro(s) de ${sel.length} SKU con su costo actual. Las ventas facturadas y los resultados de Mercado Libre se recalculan. ¿Continuar?`)) return;
-  try{ const todos = sel.flatMap(f => f.malos.map(x => ({ id: x.id, costo: f.act, antes: x.costo })));
+  try{ const todos = sel.flatMap(f => f.malos.map(x => ({ id: x.id, costo: x.tipo ? Math.round((x.r > 1 ? x.costo / x.tipo : x.costo * x.tipo) * 100) / 100 : f.act, antes: x.costo })));
     for(let i = 0; i < todos.length; i += 400){ const b = db.batch(); todos.slice(i, i + 400).forEach(t => b.set(db.collection('historial_costos').doc(t.id), { costo: t.costo, costoAnterior: t.antes, corregido: new Date().toISOString() }, { merge: true })); await b.commit(); } }
   catch(e){ alert('No se pudo corregir: ' + e.message); return; }
   histCostos = null; try{ await cargarHistCostos(); } catch(e){}
@@ -12988,7 +13027,7 @@ auth.onAuthStateChanged(async u => {
       if(true){ alert('Esta sección se quitó de la app.'); return; }
       if(!puede(permisoDeAccion(ES_PESTANA_AGENTE === 'auditor' ? 'abrirAuditor()' : ES_PESTANA_AGENTE === 'reclamos' ? 'abrirReclamosML()' : 'abrirDirectorArte()'))){ alert('No tiene permiso para este agente.'); return; }
       await abrirChatAgente(ES_PESTANA_AGENTE); for(const pq of paq) await adjuntarPaqueteAud(pq, q.get('mes') || undefined); if(paq.length) document.getElementById('da-texto').value = 'Auditar'; } catch(e){ console.error(e); } }, 600);
-    if(rol === 'dueño') setTimeout(() => registrarHistorialCostos().catch(e => console.error('historial de costos', e)), 8000);
+    if(rol === 'dueño') setTimeout(() => registrarHistorialCostos().catch(e => console.error('historial de costos', e)).then(() => arregloHistorialUnidadesUnaVez()).catch(e => console.error('arreglo historial', e)), 8000);
 
   } catch(e){ mostrarLogin('No se pudo verificar la cuenta: ' + escaparHtml(e.message), true); }
 });
@@ -13238,7 +13277,7 @@ async function crMasivo(acc){
   if(acc === 'costo'){ const v = numAr(document.getElementById('crm-costo').value); if(!(v > 0)){ alert('Escriba el costo.'); return; } skus.forEach(s => crPend[s] = String(v)); }
   else if(acc === 'pct'){ const p = numAr(document.getElementById('crm-pct').value); if(!p){ alert('Escriba el porcentaje.'); return; } let sin = 0; skus.forEach(s => { const c = numAr(crValor(s)); if(c > 0) crPend[s] = String(Math.round(c * (1 + p / 100) * 100) / 100); else sin++; }); if(sin) alert(sin + ' SKU no tenían costo y no se modificaron.'); }
   else if(acc === 'borrar'){ if(!await dsConfirm(`¿Borrar el costo de ${skus.length} SKU? (se guarda con 💾 Guardar)`)) return; skus.forEach(s => crPend[s] = ''); }
-  else if(acc === 'uv'){ const u = document.getElementById('crm-uv').value; if(!u){ alert('Elija la unidad.'); return; } const conv = skus.map(s => ({ S: s, antes: unidadVentaSku(s), despues: u === 'unidad' ? '' : u })); const prevs = skus.map(s => [s, unidadesVenta['sku:' + s]]); skus.forEach(s => unidadesVenta['sku:' + s] = u); try{ await db.collection('config').doc('unidades').set({ u: unidadesVenta }); } catch(e){ prevs.forEach(([s, x]) => { if(x === undefined) delete unidadesVenta['sku:' + s]; else unidadesVenta['sku:' + s] = x; }); renderCostosReventa(); alert('No se pudo guardar: ' + e.message); return; } await convertirCostoUnidad(conv); registrarHistorialCostos().catch(() => {}); }
+  else if(acc === 'uv'){ const u = document.getElementById('crm-uv').value; if(!u){ alert('Elija la unidad.'); return; } const conv = skus.map(s => ({ S: s, antes: unidadVentaSku(s), despues: u === 'unidad' ? '' : u })); const prevs = skus.map(s => [s, unidadesVenta['sku:' + s]]); skus.forEach(s => unidadesVenta['sku:' + s] = u); try{ await db.collection('config').doc('unidades').set({ u: unidadesVenta }); } catch(e){ prevs.forEach(([s, x]) => { if(x === undefined) delete unidadesVenta['sku:' + s]; else unidadesVenta['sku:' + s] = x; }); renderCostosReventa(); alert('No se pudo guardar: ' + e.message); return; } await convertirCostoUnidad(conv); arreglarHistorialTrasUnidad(conv); }
   renderCostosReventa(); crMostrarGuardar();
 }
 // al cambiar "se vende por", el costo de compra guardado (por unidad de venta) puede quedar en la unidad vieja: se pregunta, no se decide solo
@@ -13257,7 +13296,7 @@ async function crUnidad(ek, u){
     if(prod) conv = prod.variantes.map(v => String(v.sku).toUpperCase()).filter(S => unidadesVenta['sku:' + S] === undefined).map(S => ({ S, antes: unidadesVenta[ek] || '', despues: u || '' })); }
   const prevU = unidadesVenta[ek];
   if(u) unidadesVenta[ek] = u; else delete unidadesVenta[ek];
-  try{ await db.collection('config').doc('unidades').set({ u: unidadesVenta }); await convertirCostoUnidad(conv); renderCostosReventa(); try{ renderCatalogo(document.getElementById('buscador').value); } catch(e){} registrarHistorialCostos().catch(() => {}); }
+  try{ await db.collection('config').doc('unidades').set({ u: unidadesVenta }); await convertirCostoUnidad(conv); renderCostosReventa(); try{ renderCatalogo(document.getElementById('buscador').value); } catch(e){} arreglarHistorialTrasUnidad(conv); }
   catch(e){ if(prevU === undefined) delete unidadesVenta[ek]; else unidadesVenta[ek] = prevU; renderCostosReventa(); alert('No se pudo guardar: ' + e.message); }
 }
 function crMostrarGuardar(){ try{ pintarBarraGuardarCP(); } catch(e){} const n = Object.keys(crPend).length, b = document.getElementById('cr-guardar'); b.style.display = n && !(typeof cpMovido !== 'undefined' && cpMovido) ? 'block' : 'none'; b.querySelector('button').textContent = `💾 Guardar (${n} SKU)`; }
@@ -23984,7 +24023,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-24-v520';
+const APP_VERSION = '2026-12-24-v521';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
