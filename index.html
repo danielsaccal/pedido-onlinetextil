@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 24/12 v522</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 27/12 v523</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -6218,7 +6218,7 @@ const GRUPOS_INICIO = {
   ] },
   c: { lado: 'int', titulo: '📣 Difusión y creatividad', titulosColumnas: ['1 · Catálogo a clientes', '2 · Videos', '3 · Redes y anuncios', '4 · Fotos de producto'], columnas: [
     [['📚 Armar catálogo (PDF o imágenes)', 'abrirArmarCatalogo()'], ['📤 Enviar catálogo a clientes', 'abrirEnviarCatalogo()']],
-    [['🎬 Crear video promocional', 'abrirCrearVideo()'], ['🎞️ Compartir video de producto', 'abrirCompartirVideoProducto()']],
+    [['🎬 Crear video con productos', 'abrirVideoSkus()'], ['🎬 Crear video promocional', 'abrirCrearVideo()'], ['🎞️ Compartir video de producto', 'abrirCompartirVideoProducto()']],
     [['✨ Crear contenido (posteos, carrusel, historias, videos)', 'abrirCrearContenido()'], ['🖼️ Nuevo ingreso (flyers)', 'abrirNuevoIngreso()'], ['📣 Anuncios y promociones', 'abrirAnuncio()'], ['🎨 Director de arte (IA)', 'abrirDirectorArte()']],
     [['📸 Prompt para Gemini (un SKU)', 'abrirPromptGemini()'], ['📸 Prompts para Gemini en lote', 'abrirPromptGeminiLote()']],
   ] },
@@ -6385,7 +6385,7 @@ const TAREAS = [
   ['t_fondos', 'Fondos', 'bank', [['Saldos', ['abrirTesoreria()', 'abrirTesoreria().then(() => tsFormCaja())']], ['Gastos', ['abrirGastos()']]]],
   ['t_stock', 'Stock y productos', 'box', [['Stock', ['abrirStock()', 'abrirFaltantes()']], ['Productos', ['abrirNuevoProducto()', 'abrirEditarProducto()', 'abrirCategorias()', 'abrirActualizarFoto()', 'abrirSubirFotosSku()', 'abrirReventa()', 'abrirLinksWeb()']], ['Precios', ['abrirListaPrecios()', 'abrirImportarExcel()', 'abrirAumentoMasivo()', 'abrirAlertasPrecio()', 'abrirHistorialPrecios()']], ['Costos', ['abrirCostosProductos()', 'abrirConfeccion()', 'abrirCalculadoraCostos()']]]],
   ['t_producir', 'Producir', 'cut', [['Qué fabrico', ['abrirTelas()', 'abrirArticulosCortes()']], ['Planificar', ['abrirAsistenteOT()', 'abrirTrabajoMedida()']], ['En el taller', ['abrirEnviosTela()', 'abrirDeudaTela()', 'abrirEnProduccion()', 'abrirIngresoTaller()']], ['Consultas', ['abrirHistorialOT()', 'abrirHistorialEntregas()', 'abrirHistorialSku()']]]],
-  ['t_difundir', 'Difundir', 'mega', [['Catálogo a clientes', ['abrirArmarCatalogo()', 'abrirEnviarCatalogo()']], ['Redes y videos', ['abrirCrearContenido()', 'abrirCompartirVideoProducto()']], ['Fotos de producto', ['abrirPromptGemini()', 'abrirPromptGeminiLote()']]]],
+  ['t_difundir', 'Difundir', 'mega', [['Catálogo a clientes', ['abrirArmarCatalogo()', 'abrirEnviarCatalogo()']], ['Redes y videos', ['abrirCrearContenido()', 'abrirVideoSkus()', 'abrirCompartirVideoProducto()']], ['Fotos de producto', ['abrirPromptGemini()', 'abrirPromptGeminiLote()']]]],
   ['t_numeros', 'Números', 'chart', [['Resultados', ['abrirResultadoNegocio()', 'abrirVentasArticulo()', 'abrirFugas()', 'abrirRankings()', 'abrirResultadosML()', 'abrirVentasML()']], ['Impuestos', ['abrirIVA()', 'abrirLibroIVA()', 'abrirRetenciones()', 'abrirCierreMes()', 'abrirPuntosVentaFiscales()']]]],
 ];
 const TAR_FUENTES = ['ped', 'comp', 'cli', 'art', 'prov', 'teso', 'imp', 'est', 'c', 'h', 'i', 'k', 'f', 'g', 'd', 'a'];
@@ -15451,6 +15451,7 @@ function permisoDeAccion(f){
   if(/abrirPedidosPrep\('facturar'\)|pdFacturar/.test(s)) return permisoDeAccion('abrirFacturas()');
   if(/abrirClientesRecuperar/.test(s)) return permisoDeAccion('abrirCtaCte()');
   if(/abrirCrearContenido/.test(s)) return permisoDeAccion('abrirNuevoIngreso()');
+  if(/abrirVideoSkus/.test(s)) return 'difusion';
   if(/pdNuevo/.test(s)) return permisoDeAccion('irACatalogoDesdeInicio()');
   if(/abrirVentasArticulo/.test(s)) return permisoDeAccion('abrirFugas()');
   if(/abrirPedidosPrep/.test(s)) return permisoDeAccion('abrirPendientesEntrega()');
@@ -21048,6 +21049,15 @@ async function subirFotosRapido(ci, pi, input){
   input.value = '';
 }
 
+// Crear video con los SKU elegidos: la pantalla y el armado del MP4 estan en crear-video.js, que se baja recien al entrar
+let videoSkusCarga = null;
+async function abrirVideoSkus(){
+  try{
+    if(!videoSkusCarga) videoSkusCarga = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'crear-video.js?v=' + APP_VERSION; s.onload = ok; s.onerror = () => { s.remove(); mal(new Error('sin conexion o falta el archivo crear-video.js')); }; document.head.appendChild(s); });
+    await videoSkusCarga;
+  } catch(e){ videoSkusCarga = null; console.error(e); dsToast('No se pudo abrir la pantalla de videos. Revise la conexión y pruebe de nuevo.', { err: true }); return; }
+  CVD.abrir();
+}
 function abrirCompartirVideoProducto(){
   mostrarPaso('step-compartir-video');
   document.getElementById('cv-sku').value = '';
@@ -24024,7 +24034,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-24-v522';
+const APP_VERSION = '2026-12-27-v523';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
