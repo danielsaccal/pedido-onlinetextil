@@ -905,14 +905,8 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
         <button class="btn btn-ghost" onclick="copiarLinkDescuento()">Copiar link</button>
       </div>
 
-      <p class="ni-seccion-tit" style="margin-top:20px;">O como archivo Excel</p>
-      <p class="note" style="margin-bottom:10px;">Baja el catálogo completo (o solo un rubro) en un archivo .xlsx, para mandar directo por WhatsApp o email a quien no quiera entrar al link.</p>
-      <div class="field">
-        <select id="ec-excel-rubro">
-          <option value="todos">Todo el catálogo</option>
-        </select>
-      </div>
-      <div class="actions"><button class="btn btn-gold" onclick="descargarCatalogoExcel()">Descargar Excel</button></div>
+      <p class="ni-seccion-tit" style="margin-top:20px;">Lista de precios en Excel</p>
+      <div id="lpc-caja"></div>
 
       <button class="btn btn-ghost" style="margin-top:14px;" onclick="irAtras()">← Volver</button>
     </div>
@@ -1822,7 +1816,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 27/12 v523</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 28/12 v524</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -18477,48 +18471,18 @@ function quitarFiltroRubro(){
 function abrirEnviarCatalogo(){
   mostrarPaso('step-enviar-catalogo');
   document.getElementById('ec-copiado').style.display = 'none';
-  const sel = document.getElementById('ec-excel-rubro');
-  if(sel.options.length <= 1){
-    CATALOGO.forEach((cat, i) => {
-      const opt = document.createElement('option');
-      opt.value = i;
-      opt.textContent = cat.categoria.toLowerCase();
-      sel.appendChild(opt);
-    });
-  }
+  abrirListaClientes();
 }
 
-function descargarCatalogoExcel(){
-  const seleccion = document.getElementById('ec-excel-rubro').value;
-  const categorias = seleccion === 'todos' ? CATALOGO : [CATALOGO[parseInt(seleccion, 10)]];
-
-  const filas = [];
-  categorias.forEach(cat => {
-    cat.productos.forEach(prod => {
-      prod.variantes.forEach(v => {
-        filas.push({
-          'Categoría': cat.categoria,
-          'Producto': prod.nombre,
-          'Composición': prod.composicion || '',
-          'SKU': v.sku,
-          'Variante': v.desc,
-          'Precio': v.precio,
-        });
-      });
-    });
-  });
-
-  if(filas.length === 0){ alert('No hay productos para exportar.'); return; }
-
-  const hoja = XLSX.utils.json_to_sheet(filas);
-  hoja['!cols'] = [{wch:22},{wch:26},{wch:26},{wch:12},{wch:24},{wch:14}];
-  const libro = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(libro, hoja, 'Catálogo');
-
-  const nombreArchivo = seleccion === 'todos'
-    ? 'catalogo_onlinetextil.xlsx'
-    : 'catalogo_' + CATALOGO[parseInt(seleccion, 10)].categoria.toLowerCase().replace(/\s+/g,'_') + '.xlsx';
-  XLSX.writeFile(libro, nombreArchivo);
+// Lista de precios para clientes (Excel): la pantalla y el armado estan en lista-clientes.js, que se baja recien al entrar
+let listaClientesCarga = null;
+async function abrirListaClientes(){
+  const box = document.getElementById('lpc-caja'); box.innerHTML = '<p class="empty-msg">Cargando…</p>';
+  try{
+    if(!listaClientesCarga) listaClientesCarga = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'lista-clientes.js?v=' + APP_VERSION; s.onload = ok; s.onerror = () => { s.remove(); mal(new Error('sin conexion o falta el archivo lista-clientes.js')); }; document.head.appendChild(s); });
+    await listaClientesCarga;
+  } catch(e){ listaClientesCarga = null; console.error(e); box.innerHTML = '<p class="error" style="display:block;">No se pudo cargar. Revise la conexión y vuelva a entrar.</p>'; return; }
+  LPC.pintar();
 }
 
 function compartirCatalogoClientes(){
@@ -20871,7 +20835,7 @@ function cargarProductosNuevos(){
         });
       }
     });
-  }).catch(e => console.error('Error cargando productos nuevos:', e));
+  }).catch(e => { window.__catFalla = true; console.error('Error cargando productos nuevos:', e); });
 }
 
 function etiquetarProductosEstaticos(){
@@ -20889,7 +20853,7 @@ function cargarProductosEliminados(){
     CATALOGO.forEach(cat => {
       cat.productos = cat.productos.filter(p => !keysEliminadas.has(p._editKey));
     });
-  }).catch(e => console.error('Error cargando productos eliminados:', e));
+  }).catch(e => { window.__catFalla = true; console.error('Error cargando productos eliminados:', e); });
 }
 
 function cargarProductosEditados(){
@@ -20909,7 +20873,7 @@ function cargarProductosEditados(){
         }
       }
     });
-  }).catch(e => console.error('Error cargando productos editados:', e));
+  }).catch(e => { window.__catFalla = true; console.error('Error cargando productos editados:', e); });
 }
 
 // ===== Miniatura de las fotos propias de cada medida (y edicion rapida para el duenio) =====
@@ -24004,6 +23968,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
   return cargarProductosEditados();
 }).then(() => {
   asignarMapaFotos(); aplicarMovimientos(); reconstruirFotos();
+  window.__catListo = true;
   renderCatalogo(document.getElementById('buscador').value);
   cargarLinksWeb().then(() => { try{ renderCatalogo(document.getElementById('buscador').value); } catch(e){} });
   if(new URLSearchParams(location.search).get('compartido') === '1'){ history.replaceState(null, '', location.pathname); setTimeout(recibirCompartido, 400); }
@@ -24034,7 +23999,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-27-v523';
+const APP_VERSION = '2026-12-28-v524';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
