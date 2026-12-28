@@ -1816,7 +1816,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 28/12 v524</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 28/12 v525</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -6360,7 +6360,7 @@ function dsConfirm(msg){ if(window.__dsAuto !== undefined) return Promise.resolv
   return new Promise(res => { const s = String(msg == null ? '' : msg), peligro = /^\s*¿?\s*(borrar|eliminar|anular|vaciar|reemplazar|deshacer)/i.test(s.replace(/^[^\wÁÉÍÓÚáéíóú¿]+/, ''));
     const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(30,22,40,.35);display:flex;align-items:center;justify-content:center;padding:16px;';
     const lineas = s.split('\n'), tit = lineas.shift(), resto = lineas.join('\n').trim();
-    ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px 20px;box-shadow:0 18px 50px rgba(0,0,0,.2);animation:dsIn .15s ease-out;"><div style="font-weight:700;color:#2B2622;font-size:.98rem;line-height:1.35;">${escaparHtml(tit)}</div>${resto ? `<div style="margin-top:8px;color:#6B6258;font-size:.86rem;white-space:pre-line;">${escaparHtml(resto)}</div>` : ''}
+    ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px 20px;box-shadow:0 18px 50px rgba(0,0,0,.2);animation:dsIn .15s ease-out;"><div style="font-weight:700;color:#2B2622;font-size:.98rem;line-height:1.35;">${escaparHtml(tit)}</div>${resto ? `<div style="margin-top:8px;color:#6B6258;font-size:.86rem;white-space:pre-line;max-height:60vh;overflow:auto;">${escaparHtml(resto)}</div>` : ''}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;"><button type="button" class="btn btn-ghost" data-r="0" style="width:auto;">Cancelar</button><button type="button" class="btn ${peligro ? '' : 'btn-gold'}" data-r="1" style="width:auto;${peligro ? 'background:#A6432F;color:#fff;border:1px solid #A6432F;' : ''}">${peligro ? (/eliminar/i.test(s) ? 'Eliminar' : /anular/i.test(s) ? 'Anular' : /vaciar/i.test(s) ? 'Vaciar' : 'Borrar') : 'Aceptar'}</button></div></div>`;
     const fin = v => { ov.remove(); document.removeEventListener('keydown', tec, true); res(v); };
     const tec = e => { if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); fin(false); } else if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); fin(true); } };
@@ -8280,7 +8280,7 @@ async function aplicarDescripcionAutomatica(skus){
     const d = descripcionAutomaticaProducto(p, r.categoria);
     let cambio = false;
     if(d && normBusqueda(d) !== normBusqueda(p.composicion || '')){ p.composicion = d; cambio = true; }
-    const variantes = p.variantes.map(v => { const dv = descripcionVarianteFab(v.sku); if(dv && dv !== v.desc){ cambio = true; return { ...v, desc: dv }; } return v; });
+    const variantes = p.variantes.map(v => { const dv = descripcionVarianteFab(v.sku); if(dv && dv !== v.desc && !String(v.desc || '').startsWith(dv + ' · ')){ /* lo que sigue a " · " es la diferencia escrita al publicar (ej.: color) y se respeta */ cambio = true; return { ...v, desc: dv }; } return v; });
     if(!cambio) continue;
     try{
       const datos = { nombre: p.nombre, composicion: p.composicion || '', variantes, metros: p.metros || null };
@@ -11994,6 +11994,7 @@ async function deshacerUltimaPublicacion(){
   try{
     await sacarSkusDelCatalogo(esta);
     localStorage.removeItem('ot_ultima_pub');
+    try{ if(listaClientesCarga) await LPC.refrescar(); } catch(e){ console.error(e); }
     const t = document.getElementById('toast-deshacer'); if(t) t.remove();
     try{ renderCatalogo(document.getElementById('buscador').value); } catch(e){}
     if(document.getElementById('step-productos-fabrico').classList.contains('active')) renderProductosFabrico();
@@ -23999,7 +24000,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-28-v524';
+const APP_VERSION = '2026-12-28-v525';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });

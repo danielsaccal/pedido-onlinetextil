@@ -1,6 +1,7 @@
 // ===== Lista de precios para clientes (Excel) =====
 // Se genera sola con el catalogo de la app: no hay que subir nada. Los productos que no estan en el catalogo
-// tambien salen, como "Consultar" hasta que se les cargue un precio aca; se pueden quitar uno por uno (config/lista_clientes). No escribe nunca en el catalogo.
+// tambien salen, como "Consultar" hasta que se les cargue un precio aca; se pueden quitar uno por uno (config/lista_clientes).
+// Desde aca tambien se publican juntos en el catalogo los que ya esten completos (publicar): es lo unico que escribe en el catalogo.
 // ExcelJS (exceljs.min.js) se usa porque la libreria XLSX de la app no guarda colores, logo ni anchos de fila.
 const LPC = (() => {
 // descripciones que en el catalogo estan cortadas o traen el SKU adelante; se usan solo mientras sigan asi
@@ -43,9 +44,10 @@ function filas(cat){
     const pr = parsePrice(v.precio);
     F.push({ cat: categoria, ci: k, s: sub(categoria, p.nombre, d0), pi: k * 1000 + pi, sku: S, nom: corregir(S, NOM[p.nombre] || lim(p.nombre).replace(' (variante)', '')), desc: lim(d.replace(/\s*\/?\s*\d+ Unidades/i, '')), comp: corregir(S, lim(p.composicion)), un: un || (q ? q + ' unidades' : 'unidad'), pr: pr > 0 ? pr : null });
   })));
-  Object.entries(fuera).forEach(([S, x], i) => { if(x.no) return; const pr = precioExtra(x.p) || 'Consultar'; // sin precio (o mal escrito): Consultar
+  const ya = enCatalogo();
+  Object.entries(fuera).forEach(([S, x], i) => { if(x.no || ya.has(S)) return; const pr = precioExtra(x.p) || 'Consultar'; // sin precio (o mal escrito): Consultar
     const k = CATALOGO.findIndex(c => c.categoria === x.c), categoria = k >= 0 ? x.c : OTROS;
-    F.push({ cat: categoria, ci: k >= 0 ? k : 999, s: sub(categoria, x.n || '', x.n || ''), pi: 1e6 + i, sku: S, nom: x.n || S, desc: x.d || '', comp: '', un: x.u || unidadVentaSku(S) || 'unidad', pr: pr === 'Consultar' ? null : pr, fuera: true }); });
+    F.push({ cat: categoria, ci: k >= 0 ? k : 999, s: sub(categoria, x.n || '', x.n || ''), pi: 1e6 + i, sku: S, nom: x.n || S, desc: [x.d, x.dif].filter(Boolean).join(' · '), comp: '', un: x.u || unidadVentaSku(S) || 'unidad', pr: pr === 'Consultar' ? null : pr, fuera: true }); });
   return F.filter(x => !cat || x.cat === cat).sort((a, b) => a.ci - b.ci || a.s.localeCompare(b.s) || a.pi - b.pi || (a.pr ?? 1e12) - (b.pr ?? 1e12));
 }
 
@@ -80,7 +82,7 @@ async function generar(compartir){
   try{
     if(window.__catFalla){ dsToast('No se pudieron leer los precios actuales del catálogo. Actualice la página y vuelva a generar la lista.', { err: true }); return; }
     if(!window.__catListo){ dsToast('El catálogo todavía se está cargando. Pruebe en unos segundos.', { err: true }); return; }
-    await cargarFuera(); if(timer) await guardar();
+    if(timer) await guardar(); await cargarFuera(true);
     const cat = document.getElementById('lpc-cat').value, F = filas(cat);
     if(!F.length){ dsToast('No hay productos en esa categoría.', { err: true }); return; }
     await cargarLib();
@@ -105,17 +107,46 @@ function categoriaSugerida(S, n){
   if(/juego|plana|ajustable|funda de almohada/i.test(n)) return busca(/^SABANAS/);
   return ''; // sin datos suficientes: la elige el duenio
 }
+// Ficha del catalogo que le corresponde a cada uno: misma tela y mismo tipo (juego, plana, ajustable, funda...).
+// sugerenciasPublicar mira solo la tela y mezclaria planas con juegos; aca se separan.
+const baseCal = c => String(c || '').split('#')[0];
+const tipoDe = d => normBusqueda(String(d || '').trim().split(' ')[0]).replace(/s$/, '');
+const letras = S => (String(S).match(/^[A-Z]+/) || [''])[0];
+const limpio = d => normBusqueda(lim(d)).replace(/[^a-z0-9½]+/g, ' ').trim();
+const cabeza = d => String(d || '').split(' — ')[0], cola = d => String(d || '').split(' — ').slice(1).join(' — ');
+const fichaPorClave = k => { for(const c of CATALOGO) for(const p of (c.productos || [])) if(p._editKey === k) return { p, c }; return null; };
+function indiceFichas(){ // una sola pasada por el catalogo
+  const L = []; CATALOGO.forEach(c => (c.productos || []).forEach(p => { const vs = p.variantes || []; const m = {};
+    vs.forEach(v => { const cal = baseCal(calidadDeSku(v.sku)); if(!cal) return; const k = cal + '|' + tipoDe(v.desc); (m[k] = m[k] || []).push(letras(String(v.sku).toUpperCase())); });
+    if(Object.keys(m).length) L.push({ p, m, n: vs.length }); })); return L;
+}
+function fichaSugerida(S, dv, tela, sub, idx){
+  const cal = baseCal(calidadDeSku(S)), k = cal + '|' + tipoDe(dv), pre = letras(S);
+  const cand = !cal || !dv ? [] : idx.filter(x => x.m[k]).map(x => ({ p: x.p, pts: (x.m[k].includes(pre) ? 10 : 0) + x.m[k].length / x.n })).sort((a, b) => b.pts - a.pts);
+  if(cand.length) return { f: 'e:' + cand[0].p._editKey, fn: '' };
+  if(!dv) return { f: '', fn: '' };
+  const h = lim(cabeza(dv)), t = tipoDe(dv), T = tela ? ' ' + tela : '';
+  const fn = t === 'plana' ? 'Sábanas planas' + T : /^funda de almohada/i.test(h) ? 'Fundas de almohada' + T : t === 'acolchado' ? 'Acolchado' + T : t === 'cubrecama' ? 'Cubrecama ' + lim(sub).replace(' · ', ' ') : t === 'cortina' ? 'Cortina de ambiente' + T : h + (/^funda n/i.test(h) ? '' : T);
+  return { f: 'n', fn: fn.replace(/\s+/g, ' ').trim() };
+}
 function datosFuera(){
-  const ya = enCatalogo(), m = skusSinPublicarPresu(), L = {};
-  Object.entries(m).forEach(([S, nombre]) => { let d = ''; try{ d = sugerenciasPublicar(S).desc || ''; } catch(e){}
-    const generico = /^Producto/.test(nombre), tela = String(nombre).split(' · ')[1] || '';
-    const n = generico ? '' : lim((d ? d.split(' — ')[0] : nombre.split(' · ')[0]) + (tela && !/^Sku:/i.test(tela) ? ' · ' + tela : ''));
-    L[S] = { n, d: lim(d.split(' — ').slice(1).join(' — ')), c: categoriaSugerida(S, nombre + ' ' + d), p: '' }; });
-  Object.entries(extra).forEach(([S, x]) => { if(!ya.has(S)) L[S] = { ...(L[S] || {}), ...x }; });
+  const ya = enCatalogo(), m = skusSinPublicarPresu(), L = {}, idx = indiceFichas();
+  Object.entries(m).forEach(([S, nombre]) => { let sg = {}; try{ sg = sugerenciasPublicar(S); } catch(e){}
+    const d = sg.desc || '', tl = String(nombre).split(' · ')[1] || '', tela = /^Sku:/i.test(tl) ? '' : lim(tl), generico = /^Producto/.test(nombre);
+    let dv = ''; try{ dv = descripcionVarianteFab(S) || ''; } catch(e){}
+    const n = generico ? '' : lim((d ? cabeza(d) : nombre.split(' · ')[0]) + (tela ? ' · ' + tela : ''));
+    L[S] = { n, d: lim(cola(d)), c: categoriaSugerida(S, nombre + ' ' + d), p: '', dif: '', dv, sub: lim(sg.sub || ''), ...fichaSugerida(S, dv, tela, sg.sub || '', idx) }; });
+  Object.entries(extra).forEach(([S, x]) => { if(ya.has(S)) return; const b = L[S] || { n: '', d: '', c: '', p: '', dif: '', dv: '', sub: '', f: '', fn: '' };
+    L[S] = { ...b, ...x, dv: b.dv, sub: b.sub };
+    if(!x.f){ L[S].f = b.f; L[S].fn = b.fn; L[S].c = x.c || b.c; } // guardado con la version anterior, que no tenia ficha
+    if(L[S].f.startsWith('e:') && !fichaPorClave(L[S].f.slice(2))){ L[S].f = b.f; L[S].fn = b.fn; } }); // la ficha elegida se borro
+  // los de reventa a los que ya se les puso nombre y categoria: ficha nueva con ese nombre
+  Object.values(L).forEach(x => { if(!x.f && !x.dv && x.n && x.c){ x.f = 'n'; x.fn = x.n; } });
   return L;
 }
 let fuera = {}, fueraCarga = null;
-function cargarFuera(){
+function cargarFuera(otraVez){
+  if(otraVez) fueraCarga = null; // lo que ya se leyo no se vuelve a pedir: solo se rearma la lista
   if(!fueraCarga) fueraCarga = (async () => { await cargarExtra(); await prepararCostosFacturas(); if(stockDatos === null) await cargarStock();
     // esas lecturas no avisan si fallan: si vienen vacias, no se entrega una lista incompleta
     if(!Object.keys((fabricacion || {}).vinculos || {}).length || !Object.keys(costosReventa || {}).length) throw new Error('no se pudieron leer los productos que no están en el catálogo. Actualice la página.');
@@ -124,23 +155,114 @@ function cargarFuera(){
 }
 async function abrirFuera(det){
   if(!det.open) return; const box = document.getElementById('lpc-fuera'); box.innerHTML = '<p class="empty-msg">Cargando…</p>';
-  try{ await cargarFuera(); pintarFuera(); }
+  try{ if(timer) await guardar(); await cargarFuera(true); pintarFuera(); }
   catch(e){ box.innerHTML = `<p class="error" style="display:block;">No se pudieron leer: ${esc(e.message)}</p>`; }
 }
-function contar(){ const e = document.getElementById('lpc-cuenta'), L = Object.values(fuera).filter(x => !x.no); if(e) e.textContent = `Salen ${L.length} de ${Object.keys(fuera).length} · ${L.filter(x => precioExtra(x.p) > 0).length} con precio.`; }
-function pintarFuera(){
-  const L = Object.entries(fuera).sort((a, b) => (b[1].n ? 1 : 0) - (a[1].n ? 1 : 0) || a[0].localeCompare(b[0]));
-  document.getElementById('lpc-fuera').innerHTML = `<p style="font-size:.85rem;margin:0 0 8px;">Salen todos en la lista. Sin precio, figuran como “Consultar”. Para quitar uno, destíldelo. Precios con IVA; se guarda solo. <b id="lpc-cuenta"></b></p>` + L.map(([S, x]) => `<div class="lpc-f" data-s="${esc(S)}"${x.no ? ' style="opacity:.5"' : ''}><label><input type="checkbox" data-c="no" ${x.no ? '' : 'checked'} aria-label="Incluir ${esc(S)}"><b>${esc(S)}</b></label>
-    <input data-c="n" value="${esc(x.n)}" placeholder="Nombre del producto" aria-label="Nombre de ${esc(S)}"><input data-c="d" value="${esc(x.d)}" placeholder="Medida" aria-label="Medida de ${esc(S)}">
-    <select data-c="c" aria-label="Categoría de ${esc(S)}"><option value="">Otros productos</option>${CATALOGO.map(c => `<option value="${esc(c.categoria)}" ${c.categoria === x.c ? 'selected' : ''}>${esc(CATN[c.categoria] || c.categoria)}</option>`).join('')}</select>
-    <input data-c="p" value="${esc(x.p)}" placeholder="Consultar" inputmode="text" aria-label="Precio de ${esc(S)}"></div>`).join('');
-  contar();
-  document.getElementById('lpc-fuera').oninput = e => { const f = e.target.closest('.lpc-f'), k = e.target.dataset.c; if(!f || !k) return; const S = f.dataset.s;
-    if(k === 'no'){ fuera[S].no = !e.target.checked; f.style.opacity = e.target.checked ? '' : '.5'; } else fuera[S][k] = e.target.value.trim();
-    if(k === 'p') e.target.style.borderColor = e.target.value.trim() && precioExtra(e.target.value) === null ? '#A6432F' : '';
-    extra[S] = { n: fuera[S].n || '', d: fuera[S].d || '', c: fuera[S].c || '', p: fuera[S].p || '', no: !!fuera[S].no };
-    contar(); clearTimeout(timer); timer = setTimeout(() => guardar().catch(() => {}), 900); };
+// ----- pantalla por ficha y publicacion conjunta -----
+const noPub = new Set(); // destildados: quedan listos pero no se publican ahora (solo mientras la pantalla esta abierta)
+const descDe = x => x.dv ? x.dv + (x.dif ? ' · ' + x.dif : '') : [x.n, x.d].filter(Boolean).join(' — ');
+const claveFicha = x => x.f === 'n' ? 'n:' + x.c + ':' + x.fn : x.f;
+function repetidas(){ // misma descripcion que otra medida de la ficha, publicada o por publicar
+  const vis = {}, R = {};
+  Object.entries(fuera).forEach(([S, x]) => { if(!x.f || !descDe(x)) return; const k = claveFicha(x), d = limpio(descDe(x));
+    if(!vis[k]){ vis[k] = {}; const r = x.f.startsWith('e:') && fichaPorClave(x.f.slice(2)); if(r) r.p.variantes.forEach(v => { vis[k][limpio(v.desc)] = String(v.sku).toUpperCase(); }); }
+    if(vis[k][d]){ R[S] = vis[k][d]; if(fuera[vis[k][d]] && !R[vis[k][d]]) R[vis[k][d]] = S; } else vis[k][d] = S; });
+  return R;
 }
+function faltantes(S, x, rep){
+  const F = []; if(!x.f || (x.f === 'n' && (!x.fn || !x.c))) F.push('Falta ficha'); if(!descDe(x)) F.push('Falta nombre y medida'); if(!(precioExtra(x.p) > 0)) F.push('Falta precio'); if(rep[S]) F.push('Igual a ' + rep[S]); return F;
+}
+const listos = () => { const rep = repetidas(); return Object.entries(fuera).filter(([S, x]) => !faltantes(S, x, rep).length && !noPub.has(S)).map(([S]) => S); };
+function estados(){
+  const rep = repetidas(); let n = 0, listo = 0;
+  document.querySelectorAll('#lpc-fuera .lpc-f').forEach(f => { const S = f.dataset.s, x = fuera[S]; if(!x) return; const F = faltantes(S, x, rep), ok = !F.length;
+    const ch = f.querySelector('[data-c=pub]'); ch.disabled = !ok; ch.checked = ok && !noPub.has(S); if(ch.checked) listo++;
+    f.querySelector('.lpc-st').innerHTML = (ok ? '<i class="ok">Listo</i>' : F.map(t => `<i>${esc(t)}</i>`).join('')) + `<a href="#" data-a="lista">${x.no ? 'No sale en la lista · volver' : 'Quitar de la lista'}</a>`; });
+  Object.values(fuera).forEach(x => { if(!x.no) n++; });
+  const c = document.getElementById('lpc-cuenta'); if(c) c.textContent = `Salen ${n} de ${Object.keys(fuera).length} · ${Object.values(fuera).filter(x => !x.no && precioExtra(x.p) > 0).length} con precio.`;
+  const b = document.getElementById('lpc-pub'); if(b){ b.disabled = !listo; b.style.opacity = listo ? '' : '.5'; b.textContent = !listo ? 'Publicar en el catálogo (ninguno está completo)' : listo === 1 ? 'Publicar en el catálogo el que está listo' : `Publicar en el catálogo los ${listo} listos`; }
+}
+function pintarFuera(){
+  const box = document.getElementById('lpc-fuera'); if(!box) return; const G = {}, rep = repetidas();
+  Object.entries(fuera).forEach(([S, x]) => { const k = x.f ? claveFicha(x) : ''; (G[k] = G[k] || []).push([S, x]); });
+  const orden = k => k.startsWith('e:') ? 0 : k ? 1 : 2;
+  const fila = ([S, x]) => `<div class="lpc-f" data-s="${esc(S)}"><label><input type="checkbox" data-c="pub" aria-label="Publicar ${esc(S)}"><b>${esc(S)}</b></label>
+      <div class="lpc-d">${x.dv ? `<span>${esc(lim(x.dv))}</span>${rep[S] || x.dif ? `<input data-c="dif" value="${esc(x.dif)}" placeholder="En qué se diferencia (ej.: color)" aria-label="Diferencia de ${esc(S)}">` : ''}` : `<input data-c="v" value="${esc(descDe(x))}" placeholder="Nombre — medida" aria-label="Nombre y medida de ${esc(S)}">`}</div>
+      <input data-c="p" value="${esc(x.p)}" placeholder="Precio" aria-label="Precio de ${esc(S)}"><div class="lpc-st"></div>${x.f ? '' : '<button type="button" class="btn-mini" data-a="ficha">Elegir ficha</button>'}</div>`;
+  box.innerHTML = `<p style="font-size:.85rem;margin:0 0 10px;">Salen en la lista aunque no estén publicados; sin precio, como “Consultar”. Precios con IVA; se guarda solo. <b id="lpc-cuenta"></b></p>`
+    + Object.keys(G).sort((a, b) => orden(a) - orden(b) || G[b].length - G[a].length || a.localeCompare(b)).map(k => { const L = G[k].sort((a, b) => a[0].localeCompare(b[0])), x = L[0][1], r = k.startsWith('e:') ? fichaPorClave(k.slice(2)) : null;
+      return `<div class="lpc-g" data-k="${esc(L.map(y => y[0]).join('\n'))}"><div class="lpc-h"><i class="${r ? 'su' : k ? 'nu' : ''}">${r ? 'Se suma a una ficha que ya existe' : k ? 'Ficha nueva' : 'Solo código'}</i><b>${esc(r ? NOM[r.p.nombre] || lim(r.p.nombre) : k ? x.fn : 'Sin ficha')}</b>${k ? `<small>${esc(CATN[r ? r.c.categoria : x.c] || (r ? r.c.categoria : x.c) || 'Sin categoría')}</small><button type="button" class="btn-mini" data-a="ficha">Cambiar ficha</button>` : ''}</div>${L.map(fila).join('')}</div>`; }).join('')
+    + '<button type="button" class="btn btn-gold" id="lpc-pub" style="width:100%;margin-top:6px;" onclick="LPC.publicar()"></button>';
+  estados();
+  box.oninput = e => { const f = e.target.closest('.lpc-f'), k = e.target.dataset.c; if(!f || !k) return; const S = f.dataset.s, x = fuera[S], t = e.target.value.trim();
+    if(k === 'pub'){ e.target.checked ? noPub.delete(S) : noPub.add(S); estados(); return; }
+    if(k === 'v'){ x.n = cabeza(t).trim(); x.d = cola(t).trim(); } else x[k] = t;
+    if(k === 'p') e.target.style.borderColor = t && precioExtra(t) === null ? '#A6432F' : '';
+    anotar(S); estados(); };
+  box.onclick = e => { const b = e.target.closest('[data-a]'); if(!b) return; e.preventDefault(); const f = b.closest('.lpc-f');
+    if(b.dataset.a === 'lista'){ const S = f.dataset.s; fuera[S].no = !fuera[S].no; anotar(S); estados(); }
+    else elegirFicha(f ? [f.dataset.s] : b.closest('.lpc-g').dataset.k.split('\n')); };
+}
+function anotar(S){ const x = fuera[S]; extra[S] = { n: x.n || '', d: x.d || '', c: x.c || '', p: x.p || '', no: !!x.no, dif: x.dif || '', f: x.f || '', fn: x.fn || '' };
+  clearTimeout(timer); timer = setTimeout(() => guardar().catch(() => {}), 900); }
+
+function elegirFicha(skus){
+  const x = fuera[skus[0]], r = x.f.startsWith('e:') ? fichaPorClave(x.f.slice(2)) : null, cat0 = r ? r.c.categoria : x.c;
+  pvModal('Ficha del catálogo', `<p style="font-size:.85rem;margin:0 0 10px;">Para ${esc(skus.join(', '))}.</p>
+    <div class="field"><label>Categoría</label><select id="lpc-fc"><option value="">Elija la categoría</option>${CATALOGO.map(c => `<option value="${esc(c.categoria)}" ${c.categoria === cat0 ? 'selected' : ''}>${esc(CATN[c.categoria] || c.categoria)}</option>`).join('')}</select></div>
+    <div class="field"><label>Ficha</label><select id="lpc-ff"></select></div>
+    <div class="field" id="lpc-fnw"><label>Nombre de la ficha nueva</label><input id="lpc-fn" value="${esc(x.fn || (x.dv ? '' : x.n) || '')}" placeholder="Ej.: Sábanas planas Percal 160 hilos"></div>
+    <p class="error" id="lpc-fe" style="display:none;"></p><button type="button" class="btn btn-gold" id="lpc-fok" style="width:100%;">Aplicar</button>`);
+  const $ = i => document.getElementById(i), pintarF = () => { const c = CATALOGO.find(y => y.categoria === $('lpc-fc').value);
+    $('lpc-ff').innerHTML = '<option value="n">Crear una ficha nueva</option>' + ((c && c.productos) || []).filter(p => p._editKey && Array.isArray(p.variantes)).map(p => `<option value="${esc(p._editKey)}" ${r && r.p === p ? 'selected' : ''}>${esc(p.nombre)}</option>`).join(''); verN(); };
+  const verN = () => { $('lpc-fnw').style.display = $('lpc-ff').value === 'n' ? '' : 'none'; };
+  $('lpc-fc').onchange = pintarF; $('lpc-ff').onchange = verN; pintarF();
+  $('lpc-fok').onclick = () => { const c = $('lpc-fc').value, f = $('lpc-ff').value, fn = $('lpc-fn').value.trim(), err = t => { $('lpc-fe').textContent = t; $('lpc-fe').style.display = 'block'; };
+    if(!c) return err('Elija la categoría.'); if(f === 'n' && !fn) return err('Escriba el nombre de la ficha nueva.');
+    skus.forEach(S => { if(fuera[S]){ Object.assign(fuera[S], { c, f: f === 'n' ? 'n' : 'e:' + f, fn: f === 'n' ? fn : '' }); anotar(S); } });
+    cerrarPublicar(); pintarFuera(); };
+}
+
+let publicando = false;
+async function publicar(){
+  if(publicando) return;
+  if(!esDueno()){ dsToast('Solo el dueño puede publicar desde acá.', { err: true }); return; }
+  if(window.__catFalla || !window.__catListo){ dsToast('No se pudo leer el catálogo actual. Actualice la página antes de publicar.', { err: true }); return; }
+  const L = listos().filter(S => !buscarProductoPorSku(S)); if(!L.length) return;
+  const G = {}; L.forEach(S => { const k = claveFicha(fuera[S]); (G[k] = G[k] || []).push(S); });
+  const nomF = k => { const r = k.startsWith('e:') && fichaPorClave(k.slice(2)); return r ? r.p.nombre : fuera[G[k][0]].fn; };
+  const bajo = L.map(S => { const x = fuera[S], r = x.f.startsWith('e:') && fichaPorClave(x.f.slice(2)); let k = null; try{ k = costoPorUnidadVenta(S, r ? r.p : null); } catch(e){} return k && precioExtra(x.p) < k.costo ? `• ${S}: ${formatPrice(precioExtra(x.p))}, y su costo por ${k.u} es ${formatPrice(k.costo)}` : ''; }).filter(Boolean);
+  if(!await dsConfirm(`¿Publicar ${L.length} producto${L.length === 1 ? '' : 's'} en el catálogo?\n\n` + Object.keys(G).map(k => `• ${k.startsWith('e:') ? 'Se suma a' : 'Ficha nueva'} "${nomF(k)}": ${G[k].map(S => S + ' (' + formatPrice(precioExtra(fuera[S].p)) + ')').join(', ')}`).join('\n') + (bajo.length ? `\n\nATENCIÓN, precio por debajo del costo:\n${bajo.join('\n')}` : '') + '\n\nQuedan a la vista de los clientes en el link del catálogo.')) return;
+  publicando = true; const b = document.getElementById('lpc-pub'); if(b){ b.disabled = true; b.textContent = 'Publicando…'; }
+  const hechos = [], fichas = []; let error = null;
+  for(const k of Object.keys(G)){
+    try{
+      const nuevas = G[k].map(S => ({ sku: S, desc: descDe(fuera[S]), precio: precioExtra(fuera[S].p).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }));
+      const r = k.startsWith('e:') ? fichaPorClave(k.slice(2)) : null; let nombre;
+      if(k.startsWith('e:')){
+        if(!r) throw new Error('la ficha elegida ya no existe');
+        const p = r.p, nv = p._editKey.startsWith('nuevo-'), ref = db.collection(nv ? 'productos_nuevos' : 'productos_editados').doc(nv ? p._docId : p._editKey);
+        const act = await ref.get(), dv = act.exists ? act.data().variantes : null, base = Array.isArray(dv) && dv.length ? dv : p.variantes; // lo guardado ahora, por si se cambio desde otro equipo
+        const variantes = [...base, ...nuevas.filter(n => !base.some(v => String(v.sku).toUpperCase() === n.sku))];
+        if(nv) await ref.update({ variantes }); else await ref.set({ nombre: p.nombre, composicion: p.composicion || '', variantes, metros: p.metros || null }, { merge: true });
+        p.variantes = variantes; nombre = p.nombre;
+      } else {
+        const x = fuera[G[k][0]], c = CATALOGO.find(y => y.categoria === x.c); if(!c) throw new Error('falta la categoría');
+        nombre = x.fn; const ref = await db.collection('productos_nuevos').add({ categoria: x.c, nombre, composicion: x.sub || '', variantes: nuevas, imagenBase64: null, metros: null, creado: new Date().toISOString() });
+        c.productos.push({ nombre, composicion: x.sub || '', variantes: nuevas, imagen: null, _editKey: 'nuevo-' + ref.id, _docId: ref.id });
+      }
+      hechos.push(...G[k]); fichas.push(nombre);
+      if(fabricacion && G[k].some(S => fuera[S].dv)) fabricacion.propios[nombre] = true;
+    } catch(e){ console.error('publicar', e); error = `No se pudo publicar ${G[k].join(', ')}: ${e.message}`; break; }
+  }
+  try{ if(hechos.some(S => fuera[S].dv)) await guardarFabricacion(); } catch(e){ console.error(e); }
+  publicando = false;
+  if(hechos.length){ try{ renderCatalogo(document.getElementById('buscador').value); } catch(e){} registrarPublicacion(hechos, fichas.join(', ')); }
+  await refrescar();
+  if(error) dsToast(error + (hechos.length ? `. Sí se publicaron: ${hechos.join(', ')}.` : ''), { err: true, ms: 15000 });
+}
+// tambien la llama "Deshacer", para que los que salen del catalogo vuelvan a esta pantalla
+async function refrescar(){ if(!document.getElementById('lpc-pub')) return; if(timer) await guardar(); await cargarFuera(true); pintarFuera(); }
 async function guardar(){
   clearTimeout(timer); timer = null;
   try{ await db.collection('config').doc('lista_clientes').set({ extra: JSON.parse(JSON.stringify(extra)) }); falla = false; }
@@ -150,12 +272,14 @@ async function guardar(){
 function pintar(){
   const box = document.getElementById('lpc-caja'); if(!box) return;
   let movil = false; try{ movil = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })] })); } catch(e){}
-  box.innerHTML = `<style>.lpc-f{display:grid;grid-template-columns:130px minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,1.1fr) 110px;gap:6px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:.82rem}.lpc-f label{display:flex;gap:6px;align-items:center;margin:0;cursor:pointer;color:inherit}.lpc-f b{overflow-wrap:anywhere}.lpc-f label input{width:16px!important;flex:none}.lpc-f input,.lpc-f select{width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:.85rem;background:#fff;margin:0}
-    @media(max-width:640px){.lpc-f{grid-template-columns:1fr 1fr}.lpc-f label,.lpc-f [data-c=n],.lpc-f [data-c=d]{grid-column:1/-1}.lpc-f input,.lpc-f select{font-size:16px}}</style>
+  box.innerHTML = `<style>.lpc-g{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}.lpc-h{background:#F6F1F7;padding:9px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.88rem}.lpc-h small{color:#8A8072}.lpc-h button{margin-left:auto}
+    .lpc-h i,.lpc-st i{font-style:normal;font-size:.7rem;font-weight:700;border-radius:20px;padding:3px 9px;background:#F9E1DC;color:#97341F}.lpc-h i.su{background:#E3F1E7;color:#2F6B43}.lpc-h i.nu{background:#FFE9B0;color:#6B4E00}.lpc-st i.ok{background:#2F6B43;color:#fff}
+    .lpc-f{display:grid;grid-template-columns:124px minmax(0,1fr) 112px 200px;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);font-size:.82rem}.lpc-f label{display:flex;gap:6px;align-items:center;margin:0;cursor:pointer;color:inherit}.lpc-f b{overflow-wrap:anywhere}.lpc-f label input{width:16px!important;flex:none}.lpc-f input{width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:.85rem;background:#fff;margin:0}.lpc-d input{margin-top:0}.lpc-d span+input{margin-top:5px}.lpc-f>[data-c=p]{text-align:right}.lpc-st{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.lpc-st a{font-size:.72rem;color:#8A8072;width:100%}.lpc-f>button{grid-column:2;justify-self:start}
+    @media(max-width:760px){.lpc-f{grid-template-columns:minmax(0,1fr) 120px}.lpc-d,.lpc-st{grid-column:1/-1}.lpc-f label{order:0}.lpc-f>[data-c=p]{order:1}.lpc-d{order:2}.lpc-st{order:3}.lpc-f>button{order:4;grid-column:1/-1}.lpc-f input{font-size:16px}.lpc-h button{margin-left:0}}</style>
     <p class="note" style="margin-bottom:10px;">Todos los productos, estén o no en el catálogo, por categoría y con IVA incluido.</p>
     <div class="field"><select id="lpc-cat" aria-label="Categoría"><option value="">Todas las categorías</option>${CATALOGO.filter(c => (c.productos || []).length).map(c => `<option value="${esc(c.categoria)}">${esc(CATN[c.categoria] || c.categoria)}</option>`).join('')}<option value="${OTROS}">${OTROS}</option></select></div>
     <div class="actions"><button class="btn btn-gold lpc-gen" onclick="LPC.generar(false)">Descargar Excel</button>${movil ? '<button class="btn btn-ghost lpc-gen" onclick="LPC.generar(true)">Compartir</button>' : ''}</div>
     ${esDueno() ? '<details style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px;" ontoggle="LPC.abrirFuera(this)"><summary style="cursor:pointer;font-weight:700;">Productos que no están en el catálogo</summary><div id="lpc-fuera" style="margin-top:8px;"></div></details>' : ''}`;
 }
-return { pintar, generar, abrirFuera, filas };
+return { pintar, generar, abrirFuera, filas, publicar, refrescar };
 })();
