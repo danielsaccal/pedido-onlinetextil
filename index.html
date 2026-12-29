@@ -281,9 +281,6 @@ a.grilla-celda{display:block;}
 .producto-admin-links span:hover{opacity:1;color:var(--purple);text-decoration:underline;}
 @media (max-width:420px){
   .producto-img{width:110px;height:110px;}
-  .variante-fila{grid-template-columns:1fr auto;grid-template-rows:auto auto;row-gap:6px;}
-  .variante-fila .precio{grid-column:2;grid-row:1;}
-  .variante-fila .qty{grid-column:1/3;grid-row:2;justify-self:start;}
 }
 .variante{padding:7px 0;}
 .variante-fila{
@@ -311,6 +308,15 @@ a.grilla-celda{display:block;}
 @media (max-width:420px){
   .variante-extra{flex-direction:column;align-items:stretch;}
   .variante-desc-item{justify-content:flex-end;}
+}
+/* celular: el precio va en su propio renglon, debajo de la descripcion, para que nunca quede cortado */
+.precio-num{white-space:nowrap;}
+@media (max-width:900px){ .precio s{display:block;} }
+@media (max-width:560px){
+  .variante-fila{grid-template-columns:minmax(0,1fr);row-gap:6px;}
+  .variante-fila .desc{overflow-wrap:anywhere;}
+  .variante-fila .precio{text-align:left;white-space:normal;min-width:0;}
+  .variante-fila .qty{justify-self:start;}
 }
 .precio.consultar{color:var(--sage);font-style:italic;font-size:0.75rem;}
 .qty{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
@@ -1816,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 28/12 v525</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 29/12 v526</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2958,7 +2964,7 @@ function renderCatalogo(filtro){
           <div class="variante">
             <div class="variante-fila">
               <div class="desc" style="display:flex;gap:8px;align-items:flex-start;">${miniFotoSku(v.sku, ci, pi)}<div onclick="mostrarFotoSku('${escapeAttr(v.sku)}', ${ci}, ${pi}, this)" ${fotosSku[String(v.sku).toUpperCase()] ? 'style="cursor:pointer;"' : ''}>${descVarianteHtml(v.desc)}<span class="sku">SKU ${v.sku}</span>${rolloNota}${(fotosSku[String(v.sku).toUpperCase()] || imagenesEfectivas(ci, pi, p) || []).length ? ` <a href="#" class="sku" title="Enviar las fotos de esta medida" onclick="event.preventDefault();event.stopPropagation();enviarFotosSku('${escapeAttr(v.sku)}', ${ci}, ${pi})" style="text-decoration:none;">📤 fotos</a>` : ''}</div></div>
-              <div class="precio ${precioNum===null?'consultar':''}">${precioNum===null ? 'Consultar' : formatPrice(precioNum) + sufijoPrecioSku(p, v.sku)}</div>
+              <div class="precio ${precioNum===null?'consultar':''}">${precioNum===null ? 'Consultar' : `<span class="precio-num">${formatPrice(precioNum)}</span>` + sufijoPrecioSku(p, v.sku)}</div>
               ${precioNum===null ? '<div></div>' : `
               <div class="qty">
                 <button type="button" onclick="cambiarCantidad('${id}', -1, '${escapeAttr(v.sku)}', '${escapeAttr(v.desc)}', '${escapeAttr(p.nombre)}', ${precioEfectivo})">−</button>
@@ -24000,7 +24006,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-28-v525';
+const APP_VERSION = '2026-12-29-v526';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
