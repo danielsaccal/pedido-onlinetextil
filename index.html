@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 29/12 v526</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 29/12 v527</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2675,6 +2675,13 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <h2>Posición de IVA</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><label style="font-size:.9rem;">A la fecha <input type="date" id="iv-f" onchange="renderIVA()" style="padding:8px;border:1px solid var(--line);border-radius:10px;"></label><span class="note" style="margin:0;">Mes calendario, del 1 a la fecha elegida. Todo al 21 %.</span></div>
       <div id="iv-body"></div>
+      <button class="btn btn-ghost" style="margin-top:14px;" onclick="irAtras()">← Volver</button>
+    </div>
+  </div>
+
+  <div class="step" id="step-envios">
+    <div class="form-card" style="max-width:980px;">
+      <div id="ev-caja"></div>
       <button class="btn btn-ghost" style="margin-top:14px;" onclick="irAtras()">← Volver</button>
     </div>
   </div>
@@ -6228,7 +6235,7 @@ const GRUPOS_INICIO = {
   ] },
   comp: { lado: 'int', titulo: '🧾 Comprobantes', titulosColumnas: ['Presupuestos', 'Remitos', 'Ventas', 'Cobros', 'Compras', 'Pagos'], columnas: [
     [['🧾 Presupuestos', 'abrirPresupuestos()']],
-    [['➕ Nuevo remito', 'abrirRemitos().then(() => rmForm())'], ['📋 Ver remitos', 'abrirRemitos()']],
+    [['➕ Nuevo remito', 'abrirRemitos().then(() => rmForm())'], ['📋 Ver remitos', 'abrirRemitos()'], ['➕ Cargar envío', "abrirEnvios('cargar')"], ['🚚 Ver envíos', "abrirEnvios('ver')"]],
     [['➕ Factura de venta', "abrirFacturas().then(() => fvManual('f'))"], ['➕ Nota de crédito de venta', "abrirFacturas().then(() => fvManual('nc'))"], ['➕ Nota de débito de venta', "abrirFacturas().then(() => fvManual('nd'))"], ['📥 Subir facturas de venta (PDF o Excel)', "abrirFacturas().then(() => document.getElementById('fc-rz-sel').scrollIntoView({ block: 'center' }))"], ['📋 Ver comprobantes de venta', 'abrirFacturas()']],
     [['➕ Nuevo recibo', "abrirCtaCte('recibos').then(() => ccElegirCliente())"], ['📋 Ver recibos', "abrirCtaCte('recibos')"]],
     [['➕ Factura de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'f'))"], ['➕ Nota de crédito de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'nc'))"], ['➕ Nota de débito de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'nd'))"], ['📋 Ver comprobantes de compra', "abrirCompras('compras')"]],
@@ -6378,7 +6385,7 @@ function normCondIva(v){ const s = normBusqueda(v || ''); if(!s) return ''; if(/
 function selCondIva(id, val, estilo){ const v = normCondIva(val); return `<select id="${id}" style="${estilo || ''}"><option value="">— elegir —</option>${COND_IVA.map(x => `<option ${v === x ? 'selected' : ''}>${x}</option>`).join('')}${v && !COND_IVA.includes(v) ? `<option selected>${escaparHtml(v)}</option>` : ''}</select>`; }
 // ===== Etapa 3: menu por tareas (usa las mismas opciones y permisos de siempre) =====
 const TAREAS = [
-  ['t_vender', 'Vender', 'sell', [['Antes de vender', ['pdNuevo()', 'irACatalogoDesdeInicio()', 'abrirPedidoIA()', 'abrirPresupuestos()', 'abrirClientesRecuperar()']], ['Entregar y facturar', ["abrirPedidosPrep('preparar')", "abrirPedidosPrep('facturar')", 'abrirPendientesEntrega()', 'abrirRemitos().then(() => rmForm())', 'abrirRemitos()', "abrirFacturas().then(() => fvManual('f'))", "abrirFacturas().then(() => fvManual('nc'))", "abrirFacturas().then(() => fvManual('nd'))", "abrirFacturas().then(() => document.getElementById('fc-rz-se", 'abrirFacturas()', 'abrirHistorial()']], ['Clientes', ['abrirClientes(); setTimeout(() => cliForm()', 'abrirClientes()', 'abrirListasPrecios()']]]],
+  ['t_vender', 'Vender', 'sell', [['Antes de vender', ['pdNuevo()', 'irACatalogoDesdeInicio()', 'abrirPedidoIA()', 'abrirPresupuestos()', 'abrirClientesRecuperar()']], ['Entregar y facturar', ["abrirPedidosPrep('preparar')", "abrirPedidosPrep('facturar')", 'abrirPendientesEntrega()', "abrirEnvios('cargar')", "abrirEnvios('ver')", 'abrirRemitos().then(() => rmForm())', 'abrirRemitos()', "abrirFacturas().then(() => fvManual('f'))", "abrirFacturas().then(() => fvManual('nc'))", "abrirFacturas().then(() => fvManual('nd'))", "abrirFacturas().then(() => document.getElementById('fc-rz-se", 'abrirFacturas()', 'abrirHistorial()']], ['Clientes', ['abrirClientes(); setTimeout(() => cliForm()', 'abrirClientes()', 'abrirListasPrecios()']]]],
   ['t_cobrar', 'Cobrar', 'cash', [['Cobros', ["abrirCtaCte('recibos').then(", "abrirCtaCte('recibos')"]], ['Cuentas', ['abrirCtaCte()', "abrirCtaCte('venc')"]]]],
   ['t_comprar', 'Comprar', 'buy', [['Comprobantes de compra', ["abrirCompras('compras').then(() => pvElegirProveedor('compra'", "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'nc'", "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'nd'", "abrirCompras('compras')"]], ['Proveedores', ["abrirCompras('proveedores').then("]], ['Talleres', ["abrirCompras('talleres')"]]]],
   ['t_pagar', 'Pagar', 'pay', [['Pagos', ["abrirCompras('pagos').then(", "abrirCompras('pagos')"]], ['Cuentas', ['abrirCompras()', "abrirCompras('venc')"]]]],
@@ -15466,7 +15473,7 @@ function permisoDeAccion(f){
   if(/abrirFaltantes/.test(s)) return 'produccion';
   if(/abrirResultadoNegocio|abrirAuditor|abrirRankings/.test(s)) return 'gastos';
   if(/abrirCtaCte/.test(s)) return 'ctacte';
-  if(/abrirRemitos|remitoDesdePedido/.test(s)) return 'ventas';
+  if(/abrirRemitos|remitoDesdePedido|abrirEnvios\(/.test(s)) return 'ventas';
   if(/abrirCompras/.test(s)) return 'compras';
   if(/abrirTesoreria|abrirIVA|abrirLibroIVA|abrirRetenciones|abrirCierreMes|abrirPuntosVentaFiscales/.test(s)) return 'tesoreria'; // solo el duenio (no figura en los permisos de colaboradores)
   if(/abrirDirectorArte/.test(s)) return 'difusion';
@@ -15502,7 +15509,7 @@ async function guardarPermiso(mail, perm, val){
 const COLECCIONES_COPIA = ['config', 'productos_nuevos', 'productos_editados', 'productos_eliminados', 'historial_precios', 'clientes', 'pedidos',
   'ordenes_trabajo', 'envios_tela', 'ingresos_taller', 'stock_movs', 'historial_costos', 'calculadora_costos', 'gastos', 'gastos_periodicos_ml',
   'ventas_facturadas', 'movimientos_ml', 'usuarios', 'mlMeses', 'fotos',
-  'cc_movimientos', 'cc_log', 'proveedores', 'compras', 'pagos', 'remitos', 'devoluciones_ml', 'teso_movs', 'teso_extractos', 'ml_detalle', 'ml_stock_aplicado', 'presupuestos', 'agente_chats'];
+  'cc_movimientos', 'cc_log', 'proveedores', 'compras', 'pagos', 'remitos', 'devoluciones_ml', 'teso_movs', 'teso_extractos', 'ml_detalle', 'ml_stock_aplicado', 'presupuestos', 'agente_chats', 'envios', 'guias', 'fleteros'];
 function cargarJSZip(){
   if(window.JSZip) return Promise.resolve();
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar el compresor')); document.head.appendChild(s); });
@@ -18481,6 +18488,16 @@ function abrirEnviarCatalogo(){
   abrirListaClientes();
 }
 
+// Envios (etiqueta QR, retiro por escaneo y hoja guia): la pantalla esta en envios.js, que se baja recien al entrar
+let enviosCarga = null;
+async function abrirEnvios(vista){
+  mostrarPaso('step-envios');
+  const box = document.getElementById('ev-caja'); box.innerHTML = '<p class="empty-msg">Cargando…</p>';
+  const bajar = a => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = a + '?v=' + APP_VERSION; s.onload = ok; s.onerror = () => { s.remove(); mal(new Error('falta ' + a)); }; document.head.appendChild(s); });
+  try{ if(!enviosCarga) enviosCarga = Promise.all([bajar('envios.js'), bajar('qrcode.js')]); await enviosCarga; }
+  catch(e){ enviosCarga = null; console.error(e); box.innerHTML = '<p class="error" style="display:block;">No se pudo cargar. Revise la conexión y vuelva a entrar.</p>'; return; }
+  EV.abrir(vista);
+}
 // Lista de precios para clientes (Excel): la pantalla y el armado estan en lista-clientes.js, que se baja recien al entrar
 let listaClientesCarga = null;
 async function abrirListaClientes(){
@@ -24006,7 +24023,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-29-v526';
+const APP_VERSION = '2026-12-29-v527';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
