@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 29/12 v527</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 30/12 v529</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -3950,7 +3950,7 @@ function elegirTelaDelTallerOT(id){
   document.getElementById('ot-metros-totales').value = resto;
   banner.innerHTML = `<b>🚚 Tela del taller: ${escaparHtml(e.skuTela)}</b> — quedan ${fmtCm(resto)} m sin asignar. Puede usar menos y armar otra orden después con el resto.`;
   banner.style.display = 'block';
-  try{ aplicarTelaEnOrden(); } catch(err){}
+  try{ aplicarTelaEnOrden(true); } catch(err){}
   try{ calcularReparto(); } catch(err){}
 }
 
@@ -6415,16 +6415,15 @@ function quitado(f){ return QUITADO_RE.test(String(f || '')); }
 function avisoQuitado(){ try{ dsToast('Esta sección se quitó de la app.'); } catch(e){ alert('Esta sección se quitó de la app.'); } }
 let sbAbierto = null; const sbSubAbiertos = new Set(); // subcategorias desplegadas (por defecto, contraidas)
 function sbItems(k){ const g = GRUPOS_INICIO[k]; if(!g) return []; const tit = g.titulosColumnas || []; const out = [];
-  const oc = (typeof esDueno === 'function' && esDueno()) ? [] : (window.MENU_OCULTO || []);
-  (g.columnas || []).forEach((col, i) => { const vis = col.filter(([, f]) => !quitado(f) && puede(permisoGrupoItem(k, f)) && puede(permisoDeAccion(f)) && !oc.includes(f)); if(vis.length) out.push({ titulo: tit[i] || '', items: vis }); }); return out; }
+  (g.columnas || []).forEach((col, i) => { const vis = col.filter(([, f]) => !quitado(f) && puedeAbrir(f)); if(vis.length) out.push({ titulo: tit[i] || '', items: vis }); }); return out; }
 function pintarBarraLateral(){
   const sb = document.getElementById('sb'); if(!sb) return;
   if(!rolActual){ document.body.classList.remove('con-sb'); return; }
   document.body.classList.add('con-sb');
   window.__sbItems = []; if(!GRUPOS_INICIO.t_vender) armarTareas();
   const reg = it => { window.__sbItems.push(it); return window.__sbItems.length - 1; };
-  const favs = favLeer().filter(x => !quitado(x.f)).filter(x => puede(permisoDeAccion(x.f)) && TAREAS.some(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === x.f))) || /abrirDirectorArte|abrirAuditor|abrirUsuarios|abrirDatosRazones|abrirCopia|abrirListas|abrirDatosBancarios|abrirMiFirma|abrirPuntosVenta/.test(x.f));
-  let recs = []; try{ recs = JSON.parse(localStorage.getItem('ot_recientes') || '[]').filter(x => !quitado(x.f) && puede(permisoDeAccion(x.f)) && !favs.some(y => y.f === x.f)).slice(0, 3); } catch(e){}
+  const favs = favLeer().filter(x => !quitado(x.f) && puedeAbrir(x.f)).filter(x => TAREAS.some(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === x.f))) || /abrirDirectorArte|abrirAuditor|abrirUsuarios|abrirDatosRazones|abrirCopia|abrirListas|abrirDatosBancarios|abrirMiFirma|abrirPuntosVenta/.test(x.f));
+  let recs = []; try{ recs = JSON.parse(localStorage.getItem('ot_recientes') || '[]').filter(x => !quitado(x.f) && puedeAbrir(x.f) && !favs.some(y => y.f === x.f)).slice(0, 3); } catch(e){}
   const icoDe = f => { const t = TAREAS.find(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === f))); return t ? t[2] : 'comp'; };
   const fila = (x, cls) => `<a class="sb-fav ${cls || ''}${window.__sbActual === x.f ? ' sb-actual' : ''}" onclick="sbUsar(${reg([x.t, x.f])})">${dsIco2(icoDe(x.f))} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escaparHtml(sinEmoji(x.t).replace(/^\+\s*/, ''))}</span></a>`;
   const bloqueFav = (favs.length ? `<div class="sb-sep">Favoritos</div>${favs.map(x => fila(x)).join('')}` : '') + (recs.length ? `<div class="sb-sep">Recientes</div>${recs.map(x => fila(x, 'rec')).join('')}` : '');
@@ -6464,10 +6463,10 @@ async function dashDatos(forzar){
   Object.assign(V, { vPropia, nFact, vA: ml('alberto'), vR: ml('rita') }); V.tot = vPropia + V.vA + V.vR;
   V.nSku = 0; CATALOGO.forEach(c => (c.productos || []).forEach(p => V.nSku += (p.variantes || []).length));
   // ---------- pendientes, agrupados: plata · costos y precios · stock y operacion ----------
-  const P = (g, t, f, ml) => { if(!quitado(f)) V.hoy.push([t, f, !!ml, g]); }, hoyISO = new Date().toISOString().slice(0, 10), hace = d => new Date(Date.now() - d * 864e5).toISOString();
+  const P = (g, t, f, ml) => { if(!quitado(f) && puedeAbrir(f)) V.hoy.push([t, f, !!ml, g]); }, hoyISO = new Date().toISOString().slice(0, 10), hace = d => new Date(Date.now() - d * 864e5).toISOString();
   try{ await t(cargarNombresUsuarios()); } catch(e){}
   try{ const rr = await t(db.collection('reclamos').get().catch(() => null)); if(rr){ const L = recParaReclamar(rr.docs.map(d => ({ _id: d.id, ...d.data() }))); if(L.length) P('plata', `⚖️ ${L.length} reclamo${L.length > 1 ? 's' : ''} para hacer a Mercado Libre · ${formatPrice(L.reduce((a, x) => a + x.monto, 0))}`, 'abrirReclamosHoy()', true); } } catch(e){}
-  try{ iniciarAvisoPedidos(); if(puede(permisoDeAccion("abrirFacturas()"))){ const pf = await t(db.collection('pedidos').where('estado', '==', 'para_facturar').get().catch(() => null)); if(pf && pf.docs.length) P('plata', `🧾 ${pf.docs.length} pedido${pf.docs.length > 1 ? 's' : ''} para facturar`, "abrirPedidosPrep('facturar')", false); } } catch(e){}
+  try{ iniciarAvisoPedidos(); if(puedeAbrir("abrirPedidosPrep('facturar')")){ const pf = await t(db.collection('pedidos').where('estado', '==', 'para_facturar').get().catch(() => null)); if(pf && pf.docs.length) P('plata', `🧾 ${pf.docs.length} pedido${pf.docs.length > 1 ? 's' : ''} para facturar`, "abrirPedidosPrep('facturar')", false); } } catch(e){}
   try{ if(!window.__recAuto){ window.__recAuto = 1; await t(recActualizarEstados().catch(() => 0)); } } catch(e){} // estados de los reclamos, con los reportes ya cargados en Resultados ML
   try{ const rc = await t(db.collection('reclamos').where('estado', '==', 'abierto').get().catch(() => null)); if(rc){ const viejos = rc.docs.map(d => d.data()).filter(c => c.fecha && c.fecha <= hace(2).slice(0, 10)); if(viejos.length) P('plata', `⚖️ ${viejos.length} reclamo${viejos.length > 1 ? 's' : ''} de ML abierto${viejos.length > 1 ? 's' : ''} hace más de 2 días`, 'abrirReclamosML().then(() => recAbrirCasos())', true); } } catch(e){}
   const mesAnt = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })();
@@ -6551,7 +6550,7 @@ const dashM = x => x >= 1e6 ? '$ ' + (x / 1e6).toLocaleString('es-AR', { maximum
 const dashCard = (t, v, extra, f) => `<div class="d-card" ${f ? `onclick="${f}"` : 'style="cursor:default;"'}><small>${t}</small><div>${v}${extra ? ` <span style="color:#A6432F;font-size:.85rem;">· ${extra}</span>` : ''}</div></div>`;
 async function pintarDash(){
   const box = document.getElementById('dash'); if(!box || !rolActual) return; const run = ++dashRun; sbCategoria = null;
-  const acc = [['➕ Pedido', 'pdNuevo()', 'g'], ['➕ Presupuesto', 'abrirPresupuestos().then(() => nuevoPresupuesto())'], ['➕ Recibo', "abrirCtaCte('recibos').then(() => ccElegirCliente())"], ['➕ Factura de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'f'))"], ['➕ Orden de pago', "abrirCompras('pagos').then(() => pvElegirProveedor('pago'))"], ['🧾 Caja del día', 'abrirTesoreria().then(() => tsFormCaja())']].filter(([, f]) => !quitado(f) && puede(permisoDeAccion(f)));
+  const acc = [['➕ Pedido', 'pdNuevo()', 'g'], ['➕ Presupuesto', 'abrirPresupuestos().then(() => nuevoPresupuesto())'], ['➕ Recibo', "abrirCtaCte('recibos').then(() => ccElegirCliente())"], ['➕ Factura de compra', "abrirCompras('compras').then(() => pvElegirProveedor('compra', 'f'))"], ['➕ Orden de pago', "abrirCompras('pagos').then(() => pvElegirProveedor('pago'))"], ['🧾 Caja del día', 'abrirTesoreria().then(() => tsFormCaja())']].filter(([, f]) => !quitado(f) && puedeAbrir(f));
   window.__dashItems = acc.map(([t, f]) => [t, f]);
   const hora = new Date().getHours(), saludo = hora < 12 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches', nombre = ((firebase.auth().currentUser || {}).displayName || '').split(' ')[0];
   const pintar = V => { if(run !== dashRun) return; if(!V){ box.innerHTML = '<p class="empty-msg" style="padding:40px 0;">Cargando…</p>'; return; }
@@ -6696,10 +6695,10 @@ function abrirGrupoInicio(k){
   grupoInicioAbierto = k;
   const tl = document.getElementById('ini-t-' + k); if(tl) tl.classList.add('sel');
   const cont = document.getElementById('ini-sub-' + g.lado);
-  const boton = ([t, f]) => { if(!puede(permisoGrupoItem(k, f)) || !puede(permisoDeAccion(f))) return ''; window.__iniItems = window.__iniItems || []; window.__iniItems.push([t, f]); return `<button type="button" onclick="usarItemInicio(${window.__iniItems.length - 1})"${/ResultadosML|CalculadoraML|VentasML/.test(f) ? ' style="background:#FFE600;color:#2D3277;font-weight:700;border-color:#E6CF00;"' : ''}>${t}</button>`; }; // Mercado Libre: siempre amarillo
+  const boton = ([t, f]) => { if(quitado(f) || !puedeAbrir(f)) return ''; window.__iniItems = window.__iniItems || []; window.__iniItems.push([t, f]); return `<button type="button" onclick="usarItemInicio(${window.__iniItems.length - 1})"${/ResultadosML|CalculadoraML|VentasML/.test(f) ? ' style="background:#FFE600;color:#2D3277;font-weight:700;border-color:#E6CF00;"' : ''}>${t}</button>`; }; // Mercado Libre: siempre amarillo
   cont.innerHTML = `<p style="margin:0 0 10px;font-weight:700;color:var(--purple);">${g.titulo}</p>` + (g.columnas
-    ? `<div class="ini-cols" style="grid-template-columns:repeat(${g.columnas.filter(col => col.some(([, f]) => puede(permisoDeGrupo(k)) && puede(permisoDeAccion(f)))).length || 1},minmax(0,1fr));">${g.columnas.map((col, ci) => { const cc = g.colorColumnas && g.colorColumnas[ci];
-        if(!col.some(([, f]) => puede(permisoDeGrupo(k)) && puede(permisoDeAccion(f)))) return '';
+    ? `<div class="ini-cols" style="grid-template-columns:repeat(${g.columnas.filter(col => col.some(([, f]) => !quitado(f) && puedeAbrir(f))).length || 1},minmax(0,1fr));">${g.columnas.map((col, ci) => { const cc = g.colorColumnas && g.colorColumnas[ci];
+        if(!col.some(([, f]) => !quitado(f) && puedeAbrir(f))) return '';
         return `<div class="ini-col" ${cc ? `style="background:${cc}12;border-radius:12px;padding:6px;margin:-6px 0;"` : ''}>${g.titulosColumnas ? `<div class="ini-col-tit" ${cc ? `style="color:${cc};border-color:${cc};"` : ''}>${g.titulosColumnas[ci]}</div>` : ''}${cc ? col.map(boton).join('').replace(/<button /g, `<button style="background:#fff;border-color:${cc}55;" `) : col.map(boton).join('')}</div>`; }).join('')}</div>`
     : `<div class="ini-sub-btns">${g.items.map(boton).join('')}</div>`);
   cont.style.display = 'block';
@@ -7627,20 +7626,34 @@ async function borrarTela(codigo){
   try{ await db.collection('config').doc('telas').set({ ...telasDatos, telas: nuevas }); telasDatos.telas = nuevas; await cargarTelas(); document.getElementById('tl-editor').style.display = 'none'; renderTelas(); }
   catch(e){ alert('No se pudo borrar: ' + e.message); }
 }
-// al poner el codigo de una tela conocida en la orden de trabajo, se completa el ancho
-function aplicarTelaEnOrden(){
+// v529: el ancho de la orden es el de la tela cargada (por SKU). Al elegir otra tela se reemplaza, aunque
+// hubiera un ancho de antes; con la misma tela se respeta lo que se escribio a mano.
+let otTelaAplicada = '';
+function anchoTelaOT(){ const el = document.getElementById('ot-sku-tela'), t = el ? datosTela(el.value) : null; return t && +t.ancho > 0 ? +t.ancho : ''; }
+function aplicarTelaEnOrden(forzar){
+  const cod = document.getElementById('ot-sku-tela').value.trim().toUpperCase(), wTela = anchoTelaOT();
+  const previa = datosTela(otTelaAplicada), wPrevio = previa ? +previa.ancho || 0 : 0;
+  const otra = !!forzar || cod !== otTelaAplicada;
+  // tela desconocida o sin ancho cargado: no dejar puesto el ancho de la tela anterior
+  const poner = a => {
+    if(!a) return false;
+    const nuevo = wTela ? (otra || !a.value ? wTela : a.value) : (wPrevio && +a.value === wPrevio && otra ? '' : a.value);
+    if(String(nuevo) === String(a.value)) return false;
+    a.value = nuevo; return true;
+  };
+  poner(document.getElementById('rp-ancho'));
+  document.querySelectorAll('.ot-renglon').forEach(r => { const a = r.querySelector('.ot-r-ancho'); if(poner(a)) resumenRenglonOT(a); });
+  if(wTela) otTelaAplicada = cod;
+  try{ calcularReparto(); } catch(e){}
   const t = datosTela(document.getElementById('ot-sku-tela').value);
   const info = document.getElementById('ot-tela-info');
   if(!t){ if(info) info.textContent = ''; return; }
-  if(info) info.textContent = `${t.nombre || ''} · ${t.ancho} cm${t.hilos ? ' · ' + t.hilos + ' hilos' : ''}${gramaje(t) ? ' · ' + gramaje(t) + ' g/m²' : ''}`;
-  const rp = document.getElementById('rp-ancho'); if(rp && !rp.value) rp.value = t.ancho;
+  if(info) info.textContent = `${t.nombre || ''} · ${wTela ? wTela + ' cm' : 'sin ancho cargado'}${t.hilos ? ' · ' + t.hilos + ' hilos' : ''}${gramaje(t) ? ' · ' + gramaje(t) + ' g/m²' : ''}`;
   document.querySelectorAll('.ot-renglon').forEach(r => {
-    const a = r.querySelector('.ot-r-ancho'); if(a && !a.value){ a.value = t.ancho; resumenRenglonOT(a); }
     const sel = r.querySelector('.ot-r-articulo'), skuEl = r.querySelector('.ot-r-sku');
     const s = sel && sel.value ? skuPorArticuloYTela(sel.value, document.getElementById('ot-sku-tela').value) : null;
     if(s && (!skuEl.value.trim() || skuEl.dataset.auto === '1')){ skuEl.value = s; skuEl.dataset.auto = '1'; }
   });
-  try{ calcularReparto(); } catch(e){}
 }
 
 // ----- misma tela en distintos anchos -----
@@ -9393,7 +9406,7 @@ async function pdRegistrarFactura(fa){ const pf = window.__pedFacturando; window
   } catch(e){ console.error(e); } }
 // aviso en vivo para quien factura
 let pdAvisoIniciado = false;
-function iniciarAvisoPedidos(){ if(pdAvisoIniciado) return; try{ if(!puede(permisoDeAccion("abrirFacturas()"))) return; } catch(e){ return; } pdAvisoIniciado = true;
+function iniciarAvisoPedidos(){ if(pdAvisoIniciado) return; try{ if(!puedeAbrir("abrirPedidosPrep('facturar')")) return; } catch(e){ return; } pdAvisoIniciado = true;
   let vistos = new Set(); try{ vistos = new Set(JSON.parse(localStorage.getItem('olt_ped_avisados') || '[]')); } catch(e){}
   try{ db.collection('pedidos').where('estado', '==', 'para_facturar').onSnapshot(s => { (s.docs || []).forEach(d => { const p = d.data(), k = d.id + '|' + ((p.prep || {}).fecha || ''); if(vistos.has(k)) return; vistos.add(k);
       const c = p.cliente || {}; dsToast(`🧾 Pedido para facturar · N.º ${p.numero} · ${c.razonSocial || `${c.nombre || ''} ${c.apellido || ''}`.trim()}${(p.prep || {}).por ? ' · preparado por ' + nomUsu(p.prep.por) : ''}`, { ms: 15000, accion: { txt: 'Facturar →', fn: () => abrirPedidosPrep('facturar') } }); });
@@ -9773,7 +9786,7 @@ function renderRankings(){
 // ===== Resultado del negocio: facturas + Mercado Libre + gastos, con IVA, mes por mes =====
 let rnDatos = null;
 async function abrirResultadoNegocio(){
-  if(!esDueno() && !puede('gastos')){ alert('No tiene permiso para ver esta pantalla.'); return; }
+  if(!puedeAbrir('abrirResultadoNegocio()')){ alert('No tiene permiso para ver esta pantalla.'); return; }
   mostrarPaso('step-resultado-negocio'); document.getElementById('rn-body').innerHTML = '<p class="empty-msg">Cargando…</p>';
   try{ await prepararCostosFacturas(); } catch(e){}
   const [sf, sg, sp, sm] = await Promise.all([db.collection('ventas_facturadas').get(), db.collection('gastos').get(), db.collection('gastos_periodicos_ml').get().catch(() => ({ docs: [] })), db.collection('config').doc('ml_resumen_mensual').get()]);
@@ -11670,7 +11683,7 @@ async function anpGuardar(){
 // ----- accesos a lo ultimo que se uso (en este equipo) -----
 function usarItemInicio(i){
   const it = (window.__iniItems || [])[i]; if(!it) return;
-  if(!puede(permisoDeAccion(it[1]))){ alert('No tenés permiso para entrar acá. Pedíselo al dueño.'); return; }
+  if(!puedeAbrir(it[1])){ alert('No tiene habilitada esta pantalla. Solicítela al dueño.'); return; }
   registrarUsoInicio(it[0], it[1]);
   // la barra lateral marca la seccion en la que esta (y abre su tarea)
   window.__sbActual = it[1]; try{ const t = TAREAS.find(([k]) => (sbItems(k) || []).some(c => c.items.some(([, ff]) => ff === it[1]))); if(t) sbAbierto = t[0]; } catch(e){}
@@ -11686,7 +11699,7 @@ function registrarUsoInicio(t, f){
 function pintarRecientesInicio(){
   let l = [];
   try{ l = JSON.parse(localStorage.getItem('ot_recientes') || '[]').filter(x => !/abrirCalculadoraML/.test(x.f)); } catch(e){} // el simulador se quito
-  l = l.filter(x => typeof puede !== 'function' || puede(permisoDeAccion(x.f)));
+  l = l.filter(x => typeof puedeAbrir !== 'function' || puedeAbrir(x.f));
   const wrap = document.getElementById('ini-recientes-wrap'); if(!wrap) return;
   if(!l.length){ wrap.style.display = 'none'; return; }
   wrap.style.display = 'block';
@@ -12103,7 +12116,7 @@ async function abrirBuscador(){
     if(typeof historialOT !== 'undefined' && !historialOT) await cargarHistorialOT();
   } catch(e){}
   try{ if(!window.__gbDatos || Date.now() - window.__gbDatos.t > 120000){ const D = { t: Date.now(), cli: [], prov: [], fac: [] };
-      const [c, pv, fv] = await Promise.all([puede('ctacte') || puede('clientes') ? db.collection('clientes').get().catch(() => null) : null, puede('compras') ? db.collection('proveedores').get().catch(() => null) : null, esDueno() || puede('ventas') ? db.collection('ventas_facturadas').get().catch(() => null) : null]);
+      const [c, pv, fv] = await Promise.all([puedeAbrir('abrirClientes()') ? db.collection('clientes').get().catch(() => null) : null, puede('compras') ? db.collection('proveedores').get().catch(() => null) : null, esDueno() ? db.collection('ventas_facturadas').get().catch(() => null) : null]);
       if(c) D.cli = c.docs.map(d => d.data()).map(x => x.razonSocial || [x.nombre, x.apellido].filter(Boolean).join(' ')).filter(Boolean);
       if(pv) D.prov = pv.docs.map(d => ({ _id: d.id, ...d.data() }));
       if(fv) D.fac = fv.docs.map(d => d.data()).map(f => ({ n: `${f.esNC ? 'NC ' : f.esND ? 'ND ' : ''}${f.tipo || ''} ${f.numero || ''}`, c: String(f.cliente || '').replace(/^\s*\d+\s*-\s*/, ''), f: f.fecha, t: +f.total || 0 }));
@@ -12120,13 +12133,13 @@ function buscarGeneral(v){
   const W = q.split(/\s+/), verbo = W[0], resto = W.slice(1).join(' ');
   const okR = t => !resto || resto.split(/\s+/).every(w => normBusqueda(t).includes(w));
   const hacer = [];
-  if(/^(factura|facturar|nc|nd|nota)$/.test(verbo)){ const tipo = /^nc$|^nota$/.test(verbo) ? 'nc' : verbo === 'nd' ? 'nd' : 'f';
+  if(esDueno() && /^(factura|facturar|nc|nd|nota)$/.test(verbo)){ const tipo = /^nc$|^nota$/.test(verbo) ? 'nc' : verbo === 'nd' ? 'nd' : 'f';
     D.cli.filter(okR).slice(0, 4).forEach(n => hacer.push(['+', `${tipo === 'nc' ? 'Nota de crédito' : tipo === 'nd' ? 'Nota de débito' : 'Factura de venta'} a ${n}`, 'Comprobantes', ac(`abrirFacturas().then(() => { fvManual('${tipo}'); setTimeout(() => { const c = document.getElementById('fv-c'); if(c){ c.value = ${js(n)}; c.dispatchEvent(new Event('change', { bubbles: true })); } }, 200); })`)]));
     if(!resto) hacer.push(['+', tipo === 'nc' ? 'Nota de crédito de venta' : tipo === 'nd' ? 'Nota de débito de venta' : 'Factura de venta', 'Comprobantes', ac(`abrirFacturas().then(() => fvManual('${tipo}'))`)]); }
   if(false) D.cli.filter(okR).slice(0, 4).forEach(n => hacer.push(['$', `Cobrar a ${n}`, 'Recibo', ac(`abrirCtaCte().then(() => ccFormCobro(ccClave(${js(n)}), 'cobro'))`)]));
   if(false) D.prov.filter(x => okR(x.nombre)).slice(0, 4).forEach(x => hacer.push(['$', `Pagar a ${x.nombre}`, 'Orden de pago', ac(`abrirCompras().then(() => pvFormPago('${x._id}'))`)]));
   if(false) D.prov.filter(x => okR(x.nombre)).slice(0, 4).forEach(x => hacer.push(['+', `Factura de compra de ${x.nombre}`, 'Compras', ac(`abrirCompras().then(() => pvFormCompra('${x._id}'))`)]));
-  if(/^(stock)$/.test(verbo) && resto) hacer.push(['▦', `Stock de ${resto.toUpperCase()}`, 'Stock', ac(`abrirStock().then(() => { const b = document.getElementById('sk-buscar') || document.querySelector('#step-stock input'); if(b){ b.value = ${js(resto)}; b.dispatchEvent(new Event('input', { bubbles: true })); } })`)]);
+  if(/^(stock)$/.test(verbo) && resto && puedeAbrir('abrirStock()')) hacer.push(['▦', `Stock de ${resto.toUpperCase()}`, 'Stock', ac(`abrirStock().then(() => { const b = document.getElementById('sk-buscar') || document.querySelector('#step-stock input'); if(b){ b.value = ${js(resto)}; b.dispatchEvent(new Event('input', { bubbles: true })); } })`)]);
   // 2. pantallas y acciones de la app (las mismas del menu, con sus permisos)
   const pant = []; Object.keys(GRUPOS_INICIO).forEach(k => { try{ (sbItems(k) || []).forEach(c => c.items.forEach(([t, f]) => { const tt = sinEmoji(t); if(ok(tt + ' ' + (c.titulo || '') + ' ' + (GRUPOS_INICIO[k].titulo || ''))) pant.push(['›', tt.replace(/^\+\s*/, ''), sinEmoji(GRUPOS_INICIO[k].titulo || '') + (c.titulo ? ' · ' + c.titulo.replace(/^\d+ · /, '') : ''), ac(f)]); })); } catch(e){} });
   if(hacer.length) sec.push(['Hacer', hacer]);
@@ -12138,17 +12151,17 @@ function buscarGeneral(v){
   const fa = /\d{3,}/.test(q) ? D.fac.filter(x => ok(x.n + ' ' + x.c)).slice(0, 5) : []; if(fa.length) sec.push(['Comprobantes', fa.map(x => ['▤', x.n.trim(), `${x.c} · ${x.f || ''} · ${formatPrice(x.t)}`, ac(`abrirFacturas().then(() => { const b = document.getElementById('fc-q'); if(b){ b.value = ${js(x.n.trim().split(' ').pop())}; renderFacturas(); } })`)])]);
   const prods = [];
   CATALOGO.forEach(c => (c.productos || []).forEach(p => (p.variantes || []).forEach(vv => { if(ok(`${vv.sku} ${p.nombre} ${vv.desc}`)) prods.push({ p, v: vv }); })));
-  if(prods.length) sec.push(['Catálogo', prods.slice(0, 8).map(x => [`🏷️`, `${x.v.sku} · ${x.p.nombre}`, x.v.desc, `gbIr('sku', ${JSON.stringify(String(x.v.sku)).replace(/"/g, '&quot;')})`])]);
+  if(prods.length && puedeAbrir('irACatalogoDesdeInicio()')) sec.push(['Catálogo', prods.slice(0, 8).map(x => [`🏷️`, `${x.v.sku} · ${x.p.nombre}`, x.v.desc, `gbIr('sku', ${JSON.stringify(String(x.v.sku)).replace(/"/g, '&quot;')})`])]);
   const arts = (typeof articulosAC === 'function' && tablaConsumo ? articulosAC() : []).filter(a => ok(a));
-  if(arts.length) sec.push(['Artículos y cortes', arts.slice(0, 8).map(a => ['✂️', a, 'Abrir el artículo', `gbIr('art', ${JSON.stringify(a).replace(/"/g, '&quot;')})`])]);
+  if(arts.length && puedeAbrir('abrirArticulosCortes()')) sec.push(['Artículos y cortes', arts.slice(0, 8).map(a => ['✂️', a, 'Abrir el artículo', `gbIr('art', ${JSON.stringify(a).replace(/"/g, '&quot;')})`])]);
   const telas = telasDatos ? Object.entries(telasDatos.telas || {}).filter(([c, t]) => ok(`${c} ${t.nombre} ${t.proveedor || ''} ${t.color || ''}`)) : [];
-  if(telas.length) sec.push(['Telas', telas.slice(0, 8).map(([c, t]) => ['🧵', `${c} · ${t.nombre || ''}`, [t.color, t.ancho ? t.ancho + ' cm' : '', t.proveedor].filter(Boolean).join(' · '), `gbIr('tela', ${JSON.stringify(c).replace(/"/g, '&quot;')})`])]);
+  if(telas.length && puedeAbrir('abrirTelas()')) sec.push(['Telas', telas.slice(0, 8).map(([c, t]) => ['🧵', `${c} · ${t.nombre || ''}`, [t.color, t.ancho ? t.ancho + ' cm' : '', t.proveedor].filter(Boolean).join(' · '), `gbIr('tela', ${JSON.stringify(c).replace(/"/g, '&quot;')})`])]);
   const ots = (typeof historialOT !== 'undefined' && historialOT ? historialOT : []).filter(o => ok(`${o.numero} ${o.taller} ${(o.renglones || []).map(r => r.articulo + ' ' + (r.sku || '')).join(' ')}`));
-  if(ots.length) sec.push(['Órdenes de trabajo', ots.slice(0, 6).map(o => ['📋', `${o.numero} · ${o.taller}`, new Date(o.fecha).toLocaleDateString('es-AR'), `gbIr('ot', ${JSON.stringify(o.numero).replace(/"/g, '&quot;')})`])]);
+  if(ots.length && puedeAbrir('abrirHistorialOT()')) sec.push(['Órdenes de trabajo', ots.slice(0, 6).map(o => ['📋', `${o.numero} · ${o.taller}`, new Date(o.fecha).toLocaleDateString('es-AR'), `gbIr('ot', ${JSON.stringify(o.numero).replace(/"/g, '&quot;')})`])]);
   cont.innerHTML = sec.length ? sec.map(([t, items]) => `<div class="gb-sec">${t}</div>` + items.map(([ic, a, b, fn]) => `<div class="gb-item" onclick="${/^gbAccion/.test(fn) ? fn : fn}"><span class="gb-ic">${/\p{Extended_Pictographic}/u.test(ic) ? '•' : escaparHtml(ic)}</span><div><b>${escaparHtml(a)}</b><small>${escaparHtml(b || '')}</small></div></div>`).join('')).join('') : '<p class="note">No se encontró nada. Pruebe con “factura” o “stock” y un nombre.</p>';
   window.__gbSel = 0; gbMarcar();
 }
-function gbAccion(i){ const f = (window.__gbAcc || [])[i]; cerrarBuscador(); if(!f) return; try{ (0, eval)(f); } catch(e){ console.error(e); } }
+function gbAccion(i){ const f = (window.__gbAcc || [])[i]; cerrarBuscador(); if(!f) return; if(!puedeAbrir(f)){ alert('No tiene habilitada esta pantalla. Solicítela al dueño.'); return; } try{ (0, eval)(f); } catch(e){ console.error(e); } }
 function gbMarcar(){ const L = [...document.querySelectorAll('#gb-res .gb-item')]; L.forEach((d, i) => d.classList.toggle('on', i === window.__gbSel)); const e = L[window.__gbSel]; if(e) e.scrollIntoView({ block: 'nearest' }); }
 function gbTecla(e){ const L = document.querySelectorAll('#gb-res .gb-item'); if(!L.length) return; if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); window.__gbSel = Math.max(0, Math.min(L.length - 1, (window.__gbSel || 0) + (e.key === 'ArrowDown' ? 1 : -1))); gbMarcar(); } else if(e.key === 'Enter'){ e.preventDefault(); const el = L[window.__gbSel || 0]; if(el) el.click(); } }
 async function gbIr(tipo, valor){
@@ -13017,12 +13030,12 @@ auth.onAuthStateChanged(async u => {
     let rol = d.exists ? d.data().rol : null;
     if(!rol && mail === DUENO_INICIAL){ rol = 'dueño'; await ref.set({ rol, nombre: u.displayName || '', alta: new Date().toISOString() }, { merge: true }); }
     if(!rol){ mostrarLogin(`La cuenta <b>${escaparHtml(mail)}</b> no tiene acceso.<br>Pedile al dueño que te agregue.`, true); return; }
-    usuarioActual = u; rolActual = rol; permisosActuales = Object.assign({}, PERMISOS_BASE, (d.exists && d.data().permisos) || {}); window.MENU_OCULTO = (d.exists && d.data().menuOculto) || [];
+    usuarioActual = u; rolActual = rol; pantallasActuales = rol === 'dueño' ? null : new Set(pantallasDe((d.exists && d.data()) || {}));
     ref.set({ ultimoIngreso: new Date().toISOString(), uid: u.uid, nombre: u.displayName || '' }, { merge: true }).catch(() => {});
     document.getElementById('login').style.display = 'none';
     pintarUsuarioEnCabecera();
     resolverSesion(u);
-    setTimeout(aplicarPermisosInicio, 0);
+    setTimeout(aplicarPermisosInicio, 0); if(rol !== 'dueño') seguirPantallas(ref);
     setTimeout(() => { try{ pintarAvisoCopia(); } catch(e){} }, 300);
     setTimeout(() => { detectarCambiosCosto().catch(() => {}); }, 1500);
     setTimeout(() => { pintarAvisoCtaCte().catch(() => {}); }, 2200);
@@ -13055,32 +13068,47 @@ async function abrirUsuarios(){
   document.getElementById('pub-modal').style.display = 'block';
   const s = await db.collection('usuarios').get();
   const us = s.docs.map(d => ({ mail: d.id, ...d.data() }));
+  us.forEach(u => { if(u.rol !== 'dueño') puUsuarios[u.mail] = { u, set: new Set(pantallasDe(u)) }; });
   document.getElementById('pub-cont').innerHTML = `
-    <div style="display:grid;gap:6px;margin-bottom:12px;">${us.map(u => `<div style="display:flex;gap:8px;align-items:center;background:var(--cream);border-radius:10px;padding:8px 10px;">
-      <div style="flex:1;"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><input value="${escapeAttr(u.nombre || '')}" placeholder="Nombre de pila" onchange="guardarNombreUsuario('${escapeAttr(u.mail)}', this.value)" style="padding:6px 8px;border:1px solid ${u.nombre ? 'var(--line)' : '#E0B8B0'};border-radius:8px;width:150px;font-weight:700;"><span style="color:#8A8072;font-size:.82rem;">${escaparHtml(u.mail)}</span></div><div class="note" style="text-align:left;margin:0;">${escaparHtml(u.rol)}${u.ultimoIngreso ? ' · último ingreso ' + new Date(u.ultimoIngreso).toLocaleDateString('es-AR') : ' · todavía no ingresó'}</div>
-        ${u.rol === 'colaborador' ? `<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:.85rem;font-weight:700;color:var(--purple);">🔑 Qué puede ver y hacer</summary><div style="display:grid;gap:4px;margin-top:6px;">${PERMISOS.map(([k, t]) => `<label style="display:flex;gap:8px;align-items:center;font-size:.85rem;"><input type="checkbox" ${Object.assign({}, PERMISOS_BASE, u.permisos || {})[k] ? 'checked' : ''} onchange="guardarPermiso('${escapeAttr(u.mail)}', '${k}', this.checked)"> ${t}</label>`).join('')}</div></details>` : ''}${u.rol !== 'dueño' ? menuUsuarioHtml(u) : ''}</div>
-      ${u.mail === DUENO_INICIAL ? '' : `<button type="button" class="btn-mini" onclick="quitarUsuario('${escapeAttr(u.mail)}')">✕ Quitar</button>`}</div>`).join('')}</div>
+    <div style="display:grid;gap:6px;margin-bottom:12px;">${us.map(u => `<div style="display:flex;flex-wrap:wrap;gap:0 8px;align-items:center;background:var(--cream);border-radius:10px;padding:8px 10px;">
+      <div style="flex:1;min-width:0;"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><input value="${escapeAttr(u.nombre || '')}" placeholder="Nombre de pila" onchange="guardarNombreUsuario('${escapeAttr(u.mail)}', this.value)" style="padding:6px 8px;border:1px solid ${u.nombre ? 'var(--line)' : '#E0B8B0'};border-radius:8px;width:150px;font-weight:700;"><span style="color:#8A8072;font-size:.82rem;">${escaparHtml(u.mail)}</span></div><div class="note" style="text-align:left;margin:0;">${escaparHtml(u.rol)}${u.ultimoIngreso ? ' · último ingreso ' + new Date(u.ultimoIngreso).toLocaleDateString('es-AR') : ' · todavía no ingresó'}</div>
+        </div>
+      ${u.mail === DUENO_INICIAL ? '' : `<button type="button" class="btn-mini" onclick="quitarUsuario('${escapeAttr(u.mail)}')">✕ Quitar</button>`}${u.rol !== 'dueño' ? `<div class="pu" style="flex:1 0 100%;min-width:0;" data-mail="${escapeAttr(u.mail)}">${pantallasUsuarioHtml(u)}</div>` : ''}</div>`).join('')}</div>
     <div style="display:grid;grid-template-columns:minmax(0,1fr) 150px auto auto;gap:6px;">
       <input id="us-mail" type="email" placeholder="mail de Google" style="padding:10px;border:1px solid var(--line);border-radius:10px;"><input id="us-nom" placeholder="Nombre de pila" style="padding:10px;border:1px solid var(--line);border-radius:10px;">
       <select id="us-rol" style="padding:10px;border:1px solid var(--line);border-radius:10px;"><option value="colaborador">colaborador</option><option value="dueño">dueño</option></select>
       <button type="button" class="btn-mini" onclick="agregarUsuario()">+ Agregar</button>
     </div>
-    <p class="note" style="text-align:left;margin-top:8px;">El <b>nombre de pila</b> es el que aparece en pedidos, confirmaciones y registros (nunca el email). Al agregar un colaborador, arranca con: pedidos, difusión, clientes y producción. Tocá <b>🔑 Qué puede ver y hacer</b> para cambiarlo. El dueño ve todo.</p>`;
+    <p class="note" style="text-align:left;margin-top:8px;">El <b>nombre de pila</b> es el que aparece en pedidos, confirmaciones y registros (nunca el email). Un colaborador nuevo empieza con pedidos, clientes, producción y difusión: revise sus tildes al agregarlo. El dueño ve todo.</p>`;
+  Object.keys(puUsuarios).forEach(puPintar);
 }
-// menu por usuario: el duenio tilda que opciones ve cada uno (lo que no se tilda, no aparece en su barra lateral)
-function menuUsuarioHtml(u){ if(!GRUPOS_INICIO.t_vender) armarTareas(); const oc = u.menuOculto || [], m = escapeAttr(u.mail), nom = escaparHtml(u.nombre || 'este usuario');
-  return `<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:.85rem;font-weight:700;color:var(--purple);">🧭 Menú de ${nom}</summary><p class="note" style="text-align:left;margin:4px 0;">Lo que no tilde, no lo ve en su barra lateral.</p><div style="display:grid;gap:2px;">${TAREAS.map(([k, t]) => { const g = GRUPOS_INICIO[k]; if(!g) return ''; const fs = (g.columnas || []).flat().map(([tt, f]) => [tt, f]); if(!fs.length) return '';
-      const todos = fs.every(([, f]) => !oc.includes(f)); return `<label style="display:flex;gap:8px;align-items:center;font-size:.86rem;font-weight:700;margin-top:6px;"><input type="checkbox" ${todos ? 'checked' : ''} onchange="menuUsuarioTarea('${m}', '${k}', this.checked)"> ${escaparHtml(t)}</label>`
-        + fs.map(([tt, f]) => `<label style="display:flex;gap:8px;align-items:center;font-size:.8rem;padding-left:22px;color:#6B6258;"><input type="checkbox" ${!oc.includes(f) ? 'checked' : ''} data-f="${escaparHtml(f)}" onchange="menuUsuarioItem('${m}', this.dataset.f, this.checked)"> ${escaparHtml(sinEmoji(tt))}</label>`).join(''); }).join('')}</div></details>`; }
-async function menuUsuarioGuardar(mail, oc){ try{ await db.collection('usuarios').doc(mail).set({ menuOculto: oc }, { merge: true }); dsToast('Menú guardado'); } catch(e){ alert('No se pudo guardar: ' + e.message); } }
-async function menuUsuarioItem(mail, f, ver){ const d = await db.collection('usuarios').doc(mail).get(); let oc = (d.exists && d.data().menuOculto) || []; oc = ver ? oc.filter(x => x !== f) : [...new Set([...oc, f])]; await menuUsuarioGuardar(mail, oc); }
-async function menuUsuarioTarea(mail, k, ver){ const g = GRUPOS_INICIO[k]; if(!g) return; const fs = (g.columnas || []).flat().map(([, f]) => f), d = await db.collection('usuarios').doc(mail).get(); let oc = (d.exists && d.data().menuOculto) || [];
-  oc = ver ? oc.filter(x => !fs.includes(x)) : [...new Set([...oc, ...fs])]; await menuUsuarioGuardar(mail, oc); abrirUsuarios(); }
+// un solo control por colaborador: lo tildado aparece en su menu y se abre; lo que no, ni aparece ni se abre desde el menu, el buscador, los recientes o el inicio
+const puUsuarios = {}, puAbiertos = new Set(); let puCola = Promise.resolve();
+function pantallasUsuarioHtml(u){ const x = puUsuarios[u.mail], S = x.set, L = pantallasHabilitables(), gs = [...new Set(L.map(p => p.g))], ab = k => puAbiertos.has(u.mail + '|' + k);
+  const tog = k => `ontoggle="puAbrir(this,'${k}')" ${ab(k) ? 'open' : ''}`;
+  return `<details style="margin-top:6px;" ${tog('todo')}><summary style="cursor:pointer;font-size:.88rem;font-weight:700;color:var(--purple);">Qué ve y abre ${escaparHtml(u.nombre || 'este usuario')} · <span class="pu-n">${S.size} de ${L.length}</span></summary>
+    <p class="note" style="text-align:left;margin:6px 0;">Lo que tilde aparece en su menú y puede abrirlo. Lo que no tilde no aparece ni se abre desde el menú, el buscador, los recientes o el inicio. Se guarda al tildar.</p>
+    ${gs.map(g => { const I = L.filter(p => p.g === g), n = I.filter(p => S.has(p.f)).length; return `<div style="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:10px;align-items:flex-start;"><input type="checkbox" class="pu-g" data-g="${escapeAttr(g)}" aria-label="Todo ${escapeAttr(g)}" ${n === I.length ? 'checked' : ''} onchange="puGrupo(this)" style="width:18px;height:18px;flex:none;margin:2px 0 0;">
+      <details style="flex:1;min-width:0;" ${tog(escapeAttr(g))}><summary style="cursor:pointer;font-weight:700;font-size:.9rem;">${escaparHtml(g)} <span class="pu-gn" data-g="${escapeAttr(g)}" style="font-weight:400;color:#6B6258;">· ${n} de ${I.length}</span></summary><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 14px;margin-top:6px;">${I.map(p => `<label style="display:flex;gap:8px;align-items:center;font-size:.86rem;padding:5px 0;cursor:pointer;"><input type="checkbox" class="pu-p" data-f="${escaparHtml(p.f)}" ${S.has(p.f) ? 'checked' : ''} onchange="puUna(this)" style="width:18px;height:18px;flex:none;margin:0;"> ${escaparHtml(sinEmoji(p.t))}</label>`).join('')}</div></details></div>`; }).join('')}
+    <details style="border-top:1px solid var(--line);padding:8px 0;"><summary style="cursor:pointer;font-weight:700;font-size:.9rem;">Solo el dueño <span style="font-weight:400;color:#6B6258;">· ${pantallasSoloDueno().length}</span></summary><p class="note" style="text-align:left;margin:6px 0 0;">No se habilitan a un colaborador: ${pantallasSoloDueno().map(p => escaparHtml(sinEmoji(p.t).replace(/^\+ /, ''))).join(', ')}.</p></details></details>`; }
+function puAbrir(d, k){ const b = d.closest('.pu'); if(!b) return; const c = b.dataset.mail + '|' + k; if(d.open) puAbiertos.add(c); else puAbiertos.delete(c); }
+// refleja en la pantalla lo que esta en memoria (sin volver a dibujarla)
+function puPintar(mail){ const b = [...document.querySelectorAll('.pu')].find(x => x.dataset.mail === mail); if(!b) return; const S = puUsuarios[mail].set, L = pantallasHabilitables();
+  b.querySelectorAll('.pu-p').forEach(c => { c.checked = S.has(c.dataset.f); }); b.querySelector('.pu-n').textContent = `${S.size} de ${L.length}`;
+  b.querySelectorAll('.pu-g').forEach(c => { const I = L.filter(p => p.g === c.dataset.g), n = I.filter(p => S.has(p.f)).length; c.checked = n === I.length; c.indeterminate = n > 0 && n < I.length; });
+  b.querySelectorAll('.pu-gn').forEach(c => { const I = L.filter(p => p.g === c.dataset.g); c.textContent = `· ${I.filter(p => S.has(p.f)).length} de ${I.length}`; }); }
+function puUna(c){ puCambiar(c.closest('.pu').dataset.mail, [c.dataset.f], c.checked); }
+function puGrupo(c){ puCambiar(c.closest('.pu').dataset.mail, pantallasHabilitables().filter(p => p.g === c.dataset.g).map(p => p.f), c.checked); }
+// los cambios se guardan de a uno, en orden; si uno falla, la tilde vuelve a como estaba
+function puCambiar(mail, fs, ver){ const x = puUsuarios[mail], antes = fs.filter(f => x.set.has(f)); fs.forEach(f => ver ? x.set.add(f) : x.set.delete(f)); puPintar(mail);
+  puCola = puCola.then(async () => { const orden = pantallasHabilitables().map(p => p.f).filter(f => x.set.has(f));
+    try{ await db.collection('usuarios').doc(mail).update({ pantallas: orden }); dsToast('Guardado'); }
+    catch(e){ fs.forEach(f => antes.includes(f) ? x.set.add(f) : x.set.delete(f)); puPintar(mail); alert('No se pudo guardar: ' + e.message); } }); return puCola; }
 async function agregarUsuario(){
   const mail = document.getElementById('us-mail').value.trim().toLowerCase(), rol = document.getElementById('us-rol').value;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){ alert('Escribí un mail válido.'); return; }
   const nom = ((document.getElementById('us-nom') || {}).value || '').trim(); if(!nom){ alert('Escriba el nombre de pila del usuario.'); return; }
-  try{ await db.collection('usuarios').doc(mail).set({ rol, nombre: nom, alta: new Date().toISOString() }, { merge: true }); USR_NOM[mail] = nom; abrirUsuarios(); }
+  try{ await db.collection('usuarios').doc(mail).set({ rol, nombre: nom, alta: new Date().toISOString() }, { merge: true }); USR_NOM[mail] = nom; puAbiertos.add(mail + '|todo'); abrirUsuarios(); }
   catch(e){ alert('No se pudo agregar: ' + e.message); }
 }
 async function quitarUsuario(mail){
@@ -15434,22 +15462,9 @@ function marcarCambiosVistos(fs){ const v = vistosCambiosCosto(); fs.forEach(f =
 
 
 // ===== Permisos de colaboradores =====
-const PERMISOS = [
-  ['pedidos', '🛒 Armar pedidos y catálogo para clientes'],
-  ['difusion', '📣 Difusión (flyers, videos, redes)'],
-  ['ventas', '📋 Pedidos, historial y pendientes de entrega'],
-  ['clientes', '👥 Clientes'],
-  ['catalogo', '🏷️ Editar el catálogo (productos, fotos, precios)'],
-  ['produccion', '✂️ Producción (telas, cortes, órdenes, talleres, stock)'],
-  ['gastos', '💸 Gastos comerciales'],
-  ['facturas', '🧾 Ventas facturadas'],
-  ['costos', '💲 Costos (reventa, confección, calculadora)'],
-  ['resultadosML', '📈 Resultados de Mercado Libre'],
-  ['config', '⚙️ Configuración (listas, datos bancarios, avisos)']
-];
 const PERMISOS_BASE = { pedidos: true, difusion: true, ventas: true, clientes: true, produccion: true };
-let permisosActuales = null;
-// que permiso hace falta para cada pantalla
+let pantallasActuales = null; // Set con las pantallas habilitadas del colaborador que ingreso (null: dueño)
+// permiso que pedia cada pantalla hasta la v527: hoy solo sirve para armar la lista inicial de quien todavia no tiene la suya guardada, y para puede()
 function permisoDeAccion(f){
   const s = String(f);
   if(/abrirReclamosML|abrirReclamosHoy/.test(s)) return null; // todos los usuarios
@@ -15484,27 +15499,43 @@ function permisoDeAccion(f){
   if(/abrirListas|abrirDatosBancarios|abrirConfigPush|abrirGlosario|abrirTablaConsumo|abrirInstruccionesCorte|abrirFichasArticulos/.test(s)) return 'config';
   return null;
 }
+// ===== v528: un solo control. usuarios/{mail}.pantallas = lista de pantallas habilitadas =====
+const SOLO_DUENO_RE = /^(abrirClientesRecuperar|abrirFacturas|abrirTesoreria|abrirVentasArticulo|abrirFugas|abrirResultadosML|abrirCalculadoraML|abrirCierreMes|abrirPuntosVentaFiscales|abrirUsuarios|abrirDatosRazones|abrirMiFirma|abrirCopiaSeguridad)\b/;
+// accesos que no tienen tilde propia: siguen a la pantalla de la que forman parte
+const PANTALLA_DE = { abrirNuevoIngreso: 'abrirCrearContenido()', abrirAnuncio: 'abrirCrearContenido()', abrirCrearVideo: 'abrirCrearContenido()' };
+const pantallaBase = f => (String(f).match(/^\s*(\w+)/) || [])[1] || '';
+let pantallasCache = null;
+function pantallasVigentes(){ if(pantallasCache) return pantallasCache; if(!GRUPOS_INICIO.t_vender) armarTareas(); const L = [];
+  [...TAREAS.filter(([k]) => !SB_QUITAR.includes(k)).map(([k, t]) => [k, t]), ['i', 'Configuración']].forEach(([k, g]) => (GRUPOS_INICIO[k].columnas || []).flat().forEach(([t, f]) => { if(!quitado(f) && !L.some(p => p.f === f)) L.push({ k, g, t, f }); }));
+  return pantallasCache = L; }
+const pantallasHabilitables = () => pantallasVigentes().filter(p => !SOLO_DUENO_RE.test(p.f));
+const pantallasSoloDueno = () => pantallasVigentes().filter(p => SOLO_DUENO_RE.test(p.f));
+// pantallas de un colaborador: las guardadas o, si aun no se tocaron sus tildes, exactamente las que veia en su menu con los dos controles anteriores
+function pantallasDe(u){ const L = pantallasHabilitables(); if(Array.isArray(u.pantallas)) return L.map(p => p.f).filter(f => u.pantallas.includes(f));
+  const P = Object.assign({}, PERMISOS_BASE, u.permisos || {}), oc = u.menuOculto || [], ok = x => !x || !!P[x];
+  return L.filter(p => ok(permisoGrupoItem(p.k, p.f)) && ok(permisoDeAccion(p.f)) && !oc.includes(p.f)).map(p => p.f); }
+// unica pregunta de la app para mostrar o abrir una pantalla
+function puedeAbrir(f){ if(rolActual === 'dueño') return true; const S = pantallasActuales; if(!S) return false; f = String(f); if(SOLO_DUENO_RE.test(f)) return false; if(S.has(f)) return true;
+  const b = pantallaBase(f); if(PANTALLA_DE[b]) return S.has(PANTALLA_DE[b]); const L = pantallasHabilitables(); if(L.some(p => p.f === f)) return false;
+  const M = L.filter(p => pantallaBase(p.f) === b); return M.some(p => S.has(p.f)); }
+// si el dueño cambia las tildes con la app del colaborador abierta, su menu se actualiza solo
+function seguirPantallas(ref){ try{ ref.onSnapshot(d => { if(!d.exists) return; const n = pantallasDe(d.data()), a = pantallasActuales || new Set(); if(n.length === a.size && n.every(f => a.has(f))) return; pantallasActuales = new Set(n); dashCache = null; aplicarPermisosInicio(); const ini = document.getElementById('step-inicio'); if(ini && ini.classList.contains('active')) pintarDash().catch(() => {}); }, e => console.error(e)); } catch(e){ console.error(e); } }
 function puede(perm){
   if(!perm || rolActual === 'dueño') return true;
-  if(perm === 'dueno') return false;
-  const P = permisosActuales || PERMISOS_BASE; return !!P[perm];
+  if(perm === 'dueno' || !pantallasActuales) return false;
+  return pantallasVigentes().some(p => pantallasActuales.has(p.f) && (permisoDeAccion(p.f) || permisoGrupoItem(p.k, p.f)) === perm);
 }
 function permisoDeGrupo(k){ return { a: 'pedidos', c: 'difusion', g: 'produccion' }[k] || null; }
 function permisoGrupoItem(k, f){ if(/^t_/.test(k)) return permisoTarea(k, f); if(k !== 'art') return permisoDeGrupo(k); for(const o of ['f', 'g']){ const g = GRUPOS_INICIO[o]; if(g && (g.columnas || []).flat().some(([, ff]) => ff === f)) return permisoDeGrupo(o); } return null; }
 function aplicarPermisosInicio(){
   try{ pintarBarraLateral(); } catch(e){ console.error(e); }
   if(rolActual === 'dueño') return;
+  { const b = document.querySelector('.menu-toggle[title^="Confi"]'); if(b) b.style.display = sbItems('i').length ? '' : 'none'; } // sin nada habilitado en Configuracion, el engranaje no se muestra
   ['a', 'c', 'd', 'f', 'g', 'k', 'ped', 'comp', 'cli', 'art', 'prov', 'teso', 'imp', 'est'].forEach(k => { const g = GRUPOS_INICIO[k], t = document.getElementById('ini-t-' + k); if(!g || !t) return;
     const items = g.columnas ? g.columnas.flat() : (g.items || []);
-    const alguno = items.some(([, f]) => puede(permisoGrupoItem(k, f)) && puede(permisoDeAccion(f)));
+    const alguno = items.some(([, f]) => !quitado(f) && puedeAbrir(f));
     t.style.display = alguno ? '' : 'none'; });
 }
-// usuarios: permisos de cada colaborador
-async function guardarPermiso(mail, perm, val){
-  try{ const ref = db.collection('usuarios').doc(mail); const d = await ref.get(); const P = Object.assign({}, PERMISOS_BASE, (d.exists && d.data().permisos) || {}); P[perm] = val; await ref.set({ permisos: P }, { merge: true }); }
-  catch(e){ alert('No se pudo guardar: ' + e.message); }
-}
-
 // ===== Copia de seguridad: descarga toda la base a la computadora (.zip) =====
 const COLECCIONES_COPIA = ['config', 'productos_nuevos', 'productos_editados', 'productos_eliminados', 'historial_precios', 'clientes', 'pedidos',
   'ordenes_trabajo', 'envios_tela', 'ingresos_taller', 'stock_movs', 'historial_costos', 'calculadora_costos', 'gastos', 'gastos_periodicos_ml',
@@ -16461,6 +16492,7 @@ function agregarRenglonOrdenTrabajo(){
     <div class="otc-res"></div>
   `;
   cont.appendChild(div);
+  div.querySelector('.ot-r-ancho').value = anchoTelaOT(); // el producto nuevo arranca con el ancho de la tela cargada
   hacerSelectBuscable(div.querySelector('.ot-r-articulo'));
 }
 
@@ -16523,6 +16555,9 @@ async function abrirOrdenTrabajo(modoEdicion){
   document.getElementById('ot-comprobante').value = '';
   document.getElementById('ot-taller-nuevo').value = '';
   document.getElementById('ot-sku-tela').value = '';
+  document.getElementById('ot-tela-info').textContent = '';
+  document.getElementById('rp-ancho').value = '';
+  otTelaAplicada = '';
   document.getElementById('ot-metros-totales').value = '';
   document.getElementById('ot-nota-general').value = '';
   document.getElementById('ot-error').style.display = 'none';
@@ -17070,6 +17105,8 @@ async function modificarOrdenOT(docId){
     el.querySelector('.ot-r-sku').value = r.sku || '';
     el.querySelector('.ot-r-nota').value = r.nota || '';
   });
+  otTelaAplicada = String(o.skuTela || '').trim().toUpperCase(); // misma tela: no pisar los anchos guardados
+  try{ aplicarTelaEnOrden(); } catch(err){}
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -24006,6 +24043,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
     if(ir){ history.replaceState(null, '', location.pathname);
       setTimeout(async () => {
         for(let k = 0; k < 60 && (typeof rolActual === 'undefined' || !rolActual); k++) await new Promise(r => setTimeout(r, 150)); // espera el usuario y su rol
+        if(({ completar: 'abrirCostosProductos()', telas: 'abrirTelas()', reventa: 'abrirUsuarios()' })[ir] && !puedeAbrir(({ completar: 'abrirCostosProductos()', telas: 'abrirTelas()', reventa: 'abrirUsuarios()' })[ir])){ alert('No tiene habilitada esta pantalla. Solicítela al dueño.'); return; }
         if(ir === 'completar'){ await abrirProductosFabrico(); const b = document.getElementById('pf-buscar'); if(b){ b.value = q.get('sku') || ''; renderProductosFabrico(); } try{ completarSkuPf(String(q.get('sku') || '').toUpperCase()); } catch(e){} }
         else if(ir === 'telas'){ await abrirTelas(); const b = document.getElementById('tl-buscar'); if(b){ b.value = q.get('q') || ''; renderTelas(); } }
         else if(/^(vender|cobrar|comprar|pagar|fondos|stock|producir|difundir)$/.test(ir)){ try{ irInicio(); sbAbierto = 't_' + ir; pintarBarraLateral(); pintarCategoria('t_' + ir); } catch(e){} }
@@ -24023,7 +24061,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-29-v527';
+const APP_VERSION = '2026-12-30-v529';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
