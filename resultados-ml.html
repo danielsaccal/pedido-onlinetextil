@@ -836,7 +836,7 @@ async function load(){
   DATA=[];
   try{
     const ms=await db.collection('mlMeses').get();
-    MESES_META=ms.docs.map(m=>({ref:m.ref,docId:m.id,...m.data()})).filter(x=>x.periodo);
+    MESES_META=ms.docs.map(m=>({ref:m.ref,docId:m.id,...m.data()})).filter(x=>x.periodo); window.__mesesLeidos=true;
     await cargarPeriodos(periodosACargar().cargar);
   }catch(e){showErr('No se pudieron leer los meses guardados: '+e.message);}
   DATA.forEach(normEntry);
@@ -955,6 +955,7 @@ function render(){
     for(const id of ids){try{await borrarMes(id);}catch(e){showErr('No se pudo borrar: '+e.message);procesando.error('No se pudo borrar');return;}try{await IDB.del(id);}catch(e){}}
     DATA=DATA.filter(x=>!ids.includes(x.id)); render(); procesando.listo('✓ Borrado'); alertOk(ids.length+(ids.length===1?' mes borrado.':' meses borrados.'));
   };
+  clearTimeout(window.__egrT); window.__egrT=setTimeout(guardarEgresosML,1500);
   if(!has)return;
   applyCadete(); renderCad();
   // filtros dinámicos
@@ -1185,6 +1186,29 @@ function renderSkuSum(r){
         ${cc.length<vs.length?`<p class="inc">Sobre ${cc.length} de ${vs.length} ventas (las que tienen costo).</p>`:''}`;})()}
     <p class="inc">Acreditado por ML, antes del cadete: ${fmt(S('acred'))}${U?' · '+pu(S('acred'))+' por unidad':''}</p>`;
 }
+// ===== Egresos de Mercado Libre por mes, para Gastos de la app (config/ml_egresos) =====
+// m: totales por concepto. x: la parte de m.impuestos que no son impuestos (envios de devoluciones y otros cargos de ML).
+// Se combina con lo guardado: los meses que no se abrieron se conservan; los borrados se quitan.
+function egresosML(){
+  const esImp=n=>/percep|reten|impuest|iibb|\biva\b|sircreb/i.test(n), esDev=n=>/devoluci/i.test(n), eOut=o=>o.envOut!==undefined?o.envOut:Math.min(o.envio||0,0), M={}, X={};
+  // un mes se guarda solo si estan cargadas todas sus cuentas (si una fallo, quedaria a medias)
+  const completo=p=>MESES_META.filter(x=>x.periodo===p).every(x=>DATA.some(d=>d.cuenta===x.cuenta&&d.periodo===p));
+  allRows().filter(o=>!o.excl).forEach(o=>{const k=o.periodo;if(!k||k==='sin-fecha'||!completo(k))return;
+    const m=M[k]||(M[k]={comision:0,cargoFijo:0,cuotas:0,envios:0,cadete:0,full:0,publicidad:0,impuestos:0}), x=X[k]||(X[k]={devEnv:0,otros:0});
+    m.comision-=o.vender||0;m.cargoFijo-=o.unidad||0;m.cuotas-=o.cuotas||0;m.envios-=eOut(o)||0;m.cadete-=o.cad||0;m.full-=o.full||0;m.publicidad-=o.ads||0;m.impuestos-=(o.ret||0)+(o.otros||0);
+    Object.entries(o.cd||{}).forEach(([n,v])=>{ if(!v||CAT[String(n).trim()]||esImp(n)) return; x[esDev(n)?'devEnv':'otros']+=v; });});
+  [M,X].forEach(T=>Object.values(T).forEach(m=>Object.keys(m).forEach(k=>m[k]=Math.round(m[k]))));
+  return {M,X};
+}
+let __egrGuardado='';
+function guardarEgresosML(){
+  try{
+    if(!window.__mesesLeidos) return; // si no se pudo leer la lista de meses, no se toca lo guardado
+    const {M,X}=egresosML(), hay=[...new Set(MESES_META.map(x=>x.periodo))].sort(), s=JSON.stringify([M,X,hay]); if(s===__egrGuardado) return; __egrGuardado=s;
+    const ref=db.collection('config').doc('ml_egresos'), junta=(a,b)=>Object.fromEntries(Object.entries({...(a||{}),...b}).filter(([k])=>hay.includes(k)));
+    ref.get().then(d=>{ const p=d.exists?d.data():{}; return ref.set({m:junta(p.m,M),x:junta(p.x,X),actualizado:new Date().toISOString()}); }).catch(e=>{ __egrGuardado=''; console.error(e); });
+  }catch(e){console.error(e);}
+}
 // ===== Parametros de Mercado Libre para el precio sugerido de la app (config/ml_parametros) =====
 function guardarParametrosML(){
   try{
@@ -1201,12 +1225,6 @@ function guardarParametrosML(){
       retenciones:pct(vs,o=>o.ret),fijo:{monto:Math.round(med),hasta:Math.round(hasta)},envioPorVenta:Math.max(0,Math.round(envio)),ventas:vs.length,actualizado:new Date().toISOString()};
     if(!cl.length)P.clasica.com=P.premium.com;
     db.collection('config').doc('ml_parametros').set(JSON.parse(JSON.stringify(P))).catch(()=>{});
-    // egresos de Mercado Libre por mes (para la pantalla de Gastos de la app)
-    const M={}; const eOut=o=>o.envOut!==undefined?o.envOut:Math.min(o.envio||0,0);
-    allRows().filter(o=>!o.excl).forEach(o=>{const k=o.periodo;if(!k||k==='sin-fecha')return;const m=M[k]||(M[k]={comision:0,cargoFijo:0,cuotas:0,envios:0,cadete:0,full:0,publicidad:0,impuestos:0});
-      m.comision-=o.vender||0;m.cargoFijo-=o.unidad||0;m.cuotas-=o.cuotas||0;m.envios-=eOut(o)||0;m.cadete-=o.cad||0;m.full-=o.full||0;m.publicidad-=o.ads||0;m.impuestos-=(o.ret||0)+(o.otros||0);});
-    Object.values(M).forEach(m=>Object.keys(m).forEach(k=>m[k]=Math.round(m[k])));
-    db.collection('config').doc('ml_egresos').set({m:M,actualizado:new Date().toISOString()}).catch(()=>{});
   }catch(e){console.error(e);}
 }
 // ===== Simulador de costos ML: tarifas oficiales (sep-2026, reputacion verde) + comision, cuotas, retenciones y Flex de sus ventas reales =====

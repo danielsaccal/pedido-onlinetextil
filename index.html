@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 30/12 v529</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 31/12 v530</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2482,6 +2482,24 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
         <input id="gs-buscar" placeholder="🔍 Buscar" oninput="{const b=document.getElementById('gs-buscar2');if(b)b.value=this.value;}renderGastos()" style="flex:1;min-width:150px;padding:9px;border:1px solid var(--line);border-radius:10px;">
         <button type="button" class="btn-mini" onclick="unAbrir()" title="Juntar conceptos, medios de pago o proveedores escritos de distintas formas">🔗 Unificar nombres</button>
       </div>
+      <style>
+        .gsr-seg{display:flex;background:#EAE4EF;border-radius:12px;padding:4px;margin-bottom:10px;}
+        .gsr-seg button{flex:1;padding:10px 6px;border:0;border-radius:9px;background:transparent;color:#5d5168;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;}
+        .gsr-seg button.on{background:#3D2B4E;color:#fff;}
+        .gsr-c{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;}
+        .gsr-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}.gsr-t{font-size:1.3rem;white-space:nowrap;}
+        .gsr-ley{display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:#6B6258;margin:4px 0 6px;}
+        .gsr-c i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;}
+        .gsr-r{display:grid;grid-template-columns:16px 150px minmax(0,1fr) 150px;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #EEE8DC;cursor:pointer;font-size:.9rem;}
+        .gsr-f{color:#8A8072;font-size:.8rem;}.gsr-n{font-weight:600;}
+        .gsr-b{height:10px;background:#EEE9F3;border-radius:6px;overflow:hidden;display:flex;}
+        .gsr-m{text-align:right;white-space:nowrap;}.gsr-m small{display:block;}.gsr-c small{color:#8A8072;font-size:.76rem;font-weight:400;}
+        .gsr-d{background:#FBF9F4;border-radius:10px;padding:2px 12px;margin:0 0 10px 24px;}
+        .gsr-l{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #EEE8DC;font-size:.86rem;}.gsr-l:first-child{border-top:0;}
+        .gsr-l>span:first-child{min-width:0;overflow-wrap:anywhere;}
+        .gsr-g{padding-left:16px;font-size:.82rem;color:#5b5249;cursor:pointer;}
+        @media(max-width:600px){.gsr-r{grid-template-columns:14px minmax(0,1fr) auto;}.gsr-r .gsr-b{grid-column:2/4;grid-row:2;}.gsr-d{margin-left:6px;}}
+      </style>
       <div id="gs-resumen"></div>
       <input id="gs-buscar2" placeholder="🔍 Buscar un gasto (proveedor, concepto, monto o fecha) en el mes elegido" oninput="document.getElementById('gs-buscar').value=this.value;renderGastos();if(this.value)document.getElementById('gs-det').open=true;" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:4px 0 8px;">
       <details id="gs-det" style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff;"><summary style="cursor:pointer;font-weight:700;color:var(--purple);" id="gs-det-tit">📋 Ver el detalle de los gastos</summary><div id="gs-lista" style="margin-top:8px;"></div></details>
@@ -13459,10 +13477,54 @@ let gastos = null, gastoEditando = null;
 const CONCEPTOS_BASE = ['Cadetes Flex', 'Fletes', 'Insumos', 'Mercadería', 'Servicios', 'Alquiler', 'Sueldos', 'Impuestos', 'Publicidad', 'Mantenimiento', 'Otros'];
 const MEDIOS_BASE = ['Efectivo', 'Transferencia', 'Mercado Pago', 'Tarjeta de débito', 'Tarjeta de crédito', 'Cheque'];
 async function cargarGastos(){ const s = await db.collection('gastos').get(); gastos = s.docs.map(d => ({ _id: d.id, ...d.data() })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))); }
-let mlEgresos = null;
+let mlEgresos = null, mlEgresosX = {};
+// ===== v530: vista de gastos unificados por rubro (comerciales + Mercado Libre) =====
+let gsVista = 'origen'; try{ gsVista = localStorage.getItem('gs_vista') === 'rubro' ? 'rubro' : 'origen'; }catch(e){}
+const gsRubAb = new Set(); let gsRubD = null;
+function gsRubroDe(concepto){ // rubro de un gasto comercial; lo que no se reconoce queda como rubro propio
+  const k = normBusqueda(concepto).trim();
+  if(/publicidad/.test(k)) return 'Publicidad';
+  if(/tienda\s*nube/.test(k) || /^comision(es)?( (de|por) (ventas?|vender))?$/.test(k)) return 'Comisiones de venta';
+  if(/\b(fletes?|envios?|cadetes?|flex)\b/.test(k)) return 'Fletes y envíos';
+  if(/\bsueldos?\b/.test(k)) return 'Sueldos';
+  if(/\bimpuestos?\b/.test(k)) return 'Impuestos';
+  return '';
+}
+// L: gastos ya filtrados. ME / X: egresos de ML del periodo. soloRubros: con un concepto elegido, solo su rubro.
+function gsArmarRubros(L, ME, X, filtrado){
+  const R = {}, rub = n => { const k = normBusqueda(n).replace(/s$/, ''); return R[k] || (R[k] = { n, items: [] }); };
+  L.filter(g => !g.enML).forEach(g => { const c = String(g.concepto || 'Sin concepto'), nom = c.charAt(0).toUpperCase() + c.slice(1), r = rub(gsRubroDe(c) || nom), k = normBusqueda(c).trim().replace(/s$/, '');
+    let it = r.items.find(x => x.k === k); if(!it) r.items.push(it = { k, n: nom, v: 0, o: 'c', g: [] }); it.v += +g.monto || 0; it.g.push(g); });
+  const ml = (r, n, v) => { if(!Math.round(v)) return; const k = normBusqueda(r).replace(/s$/, ''); if(filtrado && !R[k]) return; rub(r).items.push({ k: 'ml:' + n, n, v, o: 'm' }); };
+  const E = ME || {}, p = k => Math.max(0, +E[k] || 0);
+  ml('Comisiones de venta', 'Comisión por vender', p('comision')); ml('Comisiones de venta', 'Cargo fijo por unidad', p('cargoFijo')); ml('Comisiones de venta', 'Cuotas sin interés', p('cuotas'));
+  ml('Fletes y envíos', 'Envíos pagados a ML', p('envios')); ml('Fletes y envíos', 'Cadete Flex', p('cadete')); ml('Fletes y envíos', 'Full (colecta, almacenamiento)', p('full'));
+  ml('Publicidad', 'Publicidad', p('publicidad'));
+  if(p('impuestos')){ const d = +(X || {}).devEnv || 0, ot = +(X || {}).otros || 0;
+    ml('Impuestos', X ? 'Retenciones y percepciones de ML' : 'Impuestos y retenciones de ML', p('impuestos') - d - ot); ml('Fletes y envíos', 'Envíos de devoluciones', d); ml('Otros cargos de ML', 'Otros cargos de ML', ot); }
+  return Object.values(R).map(r => { r.items.sort((a, b) => b.v - a.v); r.c = r.items.filter(x => x.o === 'c').reduce((a, x) => a + x.v, 0); r.m = r.items.filter(x => x.o === 'm').reduce((a, x) => a + x.v, 0); r.v = r.c + r.m; return r; }).sort((a, b) => b.v - a.v);
+}
+function gsRubTocar(el){ const k = el.dataset.k; if(gsRubAb.has(k)) gsRubAb.delete(k); else gsRubAb.add(k); gsPintarRubros(); const n = [...document.querySelectorAll('#gs-rub [data-k]')].find(x => x.dataset.k === k); if(n) n.focus({ preventScroll: true }); }
+function gsCambiarVista(v){ gsVista = v; try{ localStorage.setItem('gs_vista', v); }catch(e){} renderGastos(); }
+function gsSelectorVista(){ return `<div class="gsr-seg">${[['origen', 'Por origen'], ['rubro', 'Unificado por rubro']].map(([k, t]) => `<button type="button" aria-pressed="${gsVista === k}" class="${gsVista === k ? 'on' : ''}" onclick="gsCambiarVista('${k}')">${t}</button>`).join('')}</div>`; }
+function gsPintarRubros(){
+  const box = document.getElementById('gs-rub'); if(!box || !gsRubD) return;
+  const { R, tot, aviso, filtrado, enML } = gsRubD, mx = Math.max(1, ...R.map(r => r.v)), at = s => escaparHtml(s).replace(/"/g, '&quot;'), ancho = v => Math.max(0, v / mx * 100);
+  const pc = v => { const p = tot > 0 ? v / tot * 100 : 0; return (p > 0 && p < 1 ? 'menos de 1' : Math.round(p)) + ' % del total'; };
+  const toca = (k, ab) => `role="button" tabindex="0" aria-expanded="${ab}" data-k="${at(k)}" onclick="gsRubTocar(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();gsRubTocar(this);}"`;
+  const gastosDe = it => it.g.slice(0, 100).map(g => `<div class="gsr-l gsr-g" onclick="editarGasto('${g._id}')" title="Editar este gasto"><span>${new Date(g.fecha + 'T12:00:00').toLocaleDateString('es-AR')}${[g.quien, g.nota, g.medio].filter(Boolean).map(x => ' · ' + escaparHtml(x)).join('')}</span><span class="gsr-m">${formatPrice(+g.monto || 0)}</span></div>`).join('') + (it.g.length > 100 ? `<div class="gsr-l gsr-g"><span>Se muestran 100 de ${it.g.length}. El resto está en el detalle de los gastos.</span></div>` : '');
+  box.innerHTML = `<div class="gsr-c"><div class="gsr-h"><b>${filtrado ? 'Rubro del concepto elegido' : 'Todos los gastos por rubro'}</b><b class="gsr-t">${formatPrice(tot)}</b></div>
+    <div class="gsr-ley"><span><i style="background:#D97A3A"></i>Gastos comerciales</span><span><i style="background:#8E6BB8"></i>Mercado Libre</span></div>
+    ${enML ? `<div class="gsr-ley" style="color:#5b2a86;">Además cargó ${formatPrice(enML)} de cadetes Flex: ya están dentro de Mercado Libre, no se suman dos veces.</div>` : ''}
+    ${R.map(r => { const kr = 'r:' + r.n, ab = gsRubAb.has(kr), unico = r.items.length === 1 && r.items[0].o === 'c';
+      return `<div class="gsr-r" ${toca(kr, ab)}><span class="gsr-f">${ab ? '▾' : '▸'}</span><span class="gsr-n">${escaparHtml(r.n)}</span><div class="gsr-b"><div style="width:${ancho(r.c)}%;background:#D97A3A"></div><div style="width:${ancho(r.m)}%;background:#8E6BB8"></div></div><span class="gsr-m"><b>${formatPrice(r.v)}</b><small>${pc(r.v)}</small></span></div>` +
+      (!ab ? '' : `<div class="gsr-d">${unico ? gastosDe(r.items[0]) : r.items.map(it => { const ki = kr + '|' + it.k, ai = gsRubAb.has(ki), nom = it.o === 'c' && r.n === 'Impuestos' && it.k === 'impuesto' ? 'Impuestos cargados a mano' : it.n;
+        return `<div class="gsr-l" ${it.g ? toca(ki, ai) + ' style="cursor:pointer;"' : ''}><span><i style="background:${it.o === 'c' ? '#D97A3A' : '#8E6BB8'}"></i>${it.g ? (ai ? '▾ ' : '▸ ') : ''}${escaparHtml(nom)} <small>· ${it.o === 'c' ? 'gasto comercial' : 'Mercado Libre'}</small></span><span class="gsr-m">${formatPrice(it.v)}</span></div>` + (ai && it.g ? gastosDe(it) : ''); }).join('')}</div>`); }).join('')}
+    ${aviso ? `<p class="note" style="text-align:left;margin:10px 0 0;">${aviso}</p>` : ''}</div>`;
+}
 async function abrirGastos(){
   mostrarPaso('step-gastos');
-  try{ const d = await db.collection('config').doc('ml_egresos').get(); mlEgresos = d.exists ? (d.data().m || {}) : {}; } catch(e){ mlEgresos = {}; }
+  try{ const d = await db.collection('config').doc('ml_egresos').get(); mlEgresos = d.exists ? (d.data().m || {}) : {}; mlEgresosX = d.exists ? (d.data().x || {}) : {}; } catch(e){ mlEgresos = {}; mlEgresosX = {}; }
   document.getElementById('gs-lista').innerHTML = '<p class="empty-msg">Cargando…</p>';
   try{ await cargarGastos(); } catch(e){ document.getElementById('gs-lista').innerHTML = '<p class="empty-msg">No se pudo cargar: ' + escaparHtml(e.message) + '</p>'; return; }
   limpiarGasto();
@@ -13625,6 +13687,17 @@ function renderGastos(){
       ${Object.entries(ME).filter(([k, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div style="display:grid;grid-template-columns:170px 1fr 150px;gap:8px;align-items:center;font-size:.85rem;margin-top:6px;"><span>${NOM[k] || k}</span><div style="height:8px;background:#EEE9F3;border-radius:6px;overflow:hidden;"><div style="width:${Math.round(v / maxM * 100)}%;height:100%;background:#8E6BB8;"></div></div><span style="text-align:right;">${formatPrice(v)} <small class="note" style="display:block;margin:0;">${Math.round(v / totME * 100)} % de los egresos de ML</small></span></div>`).join('')}</div>
       <div style="background:#3D2B4E;color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;"><b>Total de egresos</b><span><b style="font-size:1.3rem;">${formatPrice(tot + totME)}</b><small style="display:block;opacity:.8;font-size:.75rem;text-align:right;">gastos ${formatPrice(tot)} + Mercado Libre ${formatPrice(totME)}</small></span></div>` :
       (mes ? '<p class="note" style="text-align:left;">No hay reportes de Mercado Libre cargados para este mes (se cargan en Resultados ML).</p>' : ''); }
+  if(!q){ const caja = document.getElementById('gs-resumen'), meses = mes ? [mes] : Object.keys(mlEgresos || {}), sumar = (T, l) => l.reduce((a, m) => { Object.entries((T || {})[m] || {}).forEach(([k, v]) => a[k] = (a[k] || 0) + v); return a; }, {});
+    const conML = meses.filter(m => (mlEgresos || {})[m]), sinSep = conML.filter(m => !(mlEgresosX || {})[m]);
+    if(caja.innerHTML && (L.length || conML.length)){
+      if(gsVista === 'rubro'){
+        const ME = conML.length ? sumar(mlEgresos, conML) : null, X = conML.length > sinSep.length ? sumar(mlEgresosX, conML) : null;
+        const R = gsArmarRubros(L, ME, X, !!fc), t = R.reduce((a, r) => a + r.v, 0), tc = R.reduce((a, r) => a + r.c, 0), tm = R.reduce((a, r) => a + r.m, 0);
+        gsRubD = { R, tot: t, enML: totML, filtrado: !!fc, aviso: !conML.length ? 'No hay reportes de Mercado Libre cargados para este mes (se cargan en Resultados ML).' : sinSep.length ? `En ${mes ? 'este mes' : 'algunos meses'}, Impuestos incluye también envíos de devoluciones y otros cargos de Mercado Libre. Para separarlos, abra Resultados Mercado Libre con ${mes ? 'ese mes' : 'esos meses'} una vez.` : '' };
+        caja.innerHTML = gsSelectorVista() + '<div id="gs-rub"></div>' + `<div style="background:#3D2B4E;color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;"><b>${fc ? 'Total del rubro' : 'Total de egresos'}</b><span style="text-align:right;"><b style="font-size:1.3rem;white-space:nowrap;">${formatPrice(t)}</b><small style="display:block;opacity:.8;font-size:.75rem;">gastos ${formatPrice(tc)} + Mercado Libre ${formatPrice(tm)}</small></span></div>`;
+        gsPintarRubros();
+      } else caja.innerHTML = gsSelectorVista() + caja.innerHTML;
+    } }
   { const t = document.getElementById('gs-det-tit'); if(t) t.textContent = `📋 Ver el detalle de los gastos (${L.length})`; }
   window.__gsVis = L.map(g => g._id);
   document.getElementById('gs-lista').innerHTML = (L.length ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><label style="display:flex;gap:6px;align-items:center;font-size:.85rem;"><input type="checkbox" onchange="(window.__gsVis||[]).forEach(id => gsSel[this.checked ? 'add' : 'delete'](id));renderGastos()"> Seleccionar todos</label>
@@ -24061,7 +24134,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-30-v529';
+const APP_VERSION = '2026-12-31-v530';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
