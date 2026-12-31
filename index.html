@@ -1822,7 +1822,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
       <p class="error" id="ic-error" style="display:none;"></p>
 
       <p class="ni-seccion-tit" style="margin-top:22px;">Ya cargadas</p>
-      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 31/12 v530</p>
+      <p style="font-size:11px;color:var(--muted,#999);text-align:right;margin:0;">Versión corte: 31/12 v531</p>
       <div class="field" style="margin-top:8px;"><input type="text" id="ic-lista-buscar" placeholder="🔍 Buscar artículo (ej: King)" oninput="renderListaInstrucciones()"></div>
       <div id="ic-lista" style="margin-top:4px;"></div>
 
@@ -2497,6 +2497,7 @@ body:not(.con-sb) #step-inicio .search-wrap{display:none !important;}
         .gsr-d{background:#FBF9F4;border-radius:10px;padding:2px 12px;margin:0 0 10px 24px;}
         .gsr-l{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #EEE8DC;font-size:.86rem;}.gsr-l:first-child{border-top:0;}
         .gsr-l>span:first-child{min-width:0;overflow-wrap:anywhere;}
+        .gsr-ex{font-size:.8rem;color:#6B6258;line-height:1.4;margin-top:8px;}
         .gsr-g{padding-left:16px;font-size:.82rem;color:#5b5249;cursor:pointer;}
         @media(max-width:600px){.gsr-r{grid-template-columns:14px minmax(0,1fr) auto;}.gsr-r .gsr-b{grid-column:2/4;grid-row:2;}.gsr-d{margin-left:6px;}}
       </style>
@@ -13504,12 +13505,50 @@ function gsArmarRubros(L, ME, X, filtrado){
     ml('Impuestos', X ? 'Retenciones y percepciones de ML' : 'Impuestos y retenciones de ML', p('impuestos') - d - ot); ml('Fletes y envíos', 'Envíos de devoluciones', d); ml('Otros cargos de ML', 'Otros cargos de ML', ot); }
   return Object.values(R).map(r => { r.items.sort((a, b) => b.v - a.v); r.c = r.items.filter(x => x.o === 'c').reduce((a, x) => a + x.v, 0); r.m = r.items.filter(x => x.o === 'm').reduce((a, x) => a + x.v, 0); r.v = r.c + r.m; return r; }).sort((a, b) => b.v - a.v);
 }
+// ===== v531: cuanto representan los gastos sobre la facturacion total =====
+// Misma cuenta que "Total vendido" de Resultado del negocio: facturas propias (menos notas de credito) + ventas de ML con envios cobrados, con IVA.
+let gsFact = null, gsFactEst = ''; // '' sin pedir | 'cargando' | 'ok' | 'error'. gsFact: { 'aaaa-mm': { t, ml } }
+function gsPuedeFact(){ return puedeAbrir('abrirResultadoNegocio()'); } // la facturacion la ve solo quien puede ver Resultado del negocio
+async function gsCargarFact(){
+  if(gsFactEst === 'cargando' || gsFactEst === 'ok') return; gsFactEst = 'cargando';
+  try{ const [sf, sm] = await Promise.all([db.collection('ventas_facturadas').get(), db.collection('config').doc('ml_resumen_mensual').get()]);
+    const F = {}, de = m => F[m] || (F[m] = { t: 0, ml: false });
+    sf.docs.map(d => normFactura({ _id: d.id, ...d.data() })).forEach(f => { if(f.razon && f.razon !== 'propia') return; const m = String(f.fecha || '').split('/'); if(m.length !== 3) return;
+      const n0 = (f.items || []).reduce((a, x) => a + (x.neto || 0), 0), fx = f.total && n0 > 0 ? f.total / n0 : 1.21; de(m[2] + '-' + m[1]).t += n0 * fx * signoFact(f); });
+    Object.values(sm.exists ? (sm.data().m || {}) : {}).forEach(x => { const o = de(x.periodo); o.ml = true; o.t += x.vendido - (x.devuelto || 0) + x.envios; });
+    gsFact = F; gsFactEst = 'ok';
+  } catch(e){ console.error(e); gsFactEst = 'error'; }
+  gsPintarRubros();
+}
+// un mes entra solo si estan los dos lados: gastos y facturacion, y Mercado Libre en ambos o en ninguno
+function gsBase(d){
+  const B = { fact: 0, gasto: 0, n: 0, faltaML: 0 };
+  d.meses.forEach(m => { const A = gsFact[m] || { t: 0, ml: false }, g = d.egr[m];
+    if(A.ml !== g.ml){ B.faltaML++; return; } if(!(A.t > 0) || (d.meses.length > 1 && !(g.c > 0))) return;
+    B.n++; B.fact += A.t; B.gasto += d.filtrado ? (d.meses.length > 1 ? d.porMes[m] || 0 : d.tot) : g.c + g.m; });
+  return B;
+}
+function gsRepresentaHTML(){
+  const d = gsRubD; if(!d || !gsPuedeFact()) return '';
+  const caja = (v, x) => `<div class="gsr-c"><div class="gsr-h"><b>${d.filtrado ? 'Este rubro' : 'Los gastos'} sobre la facturación total</b>${v ? `<b class="gsr-t">${v}</b>` : ''}</div>${x}</div>`, ex = t => `<div class="gsr-ex">${t}</div>`;
+  if(gsFactEst === 'error') return caja('', ex('No se pudo leer la facturación. Vuelva a abrir Gastos para reintentar.'));
+  if(gsFactEst !== 'ok') return caja('', ex('Calculando…'));
+  const B = d.B, varios = d.meses.length > 1;
+  if(!B.n) return caja('', ex(B.faltaML ? 'Faltan datos de Mercado Libre de este período. Abra Resultados Mercado Libre con ese mes para completarlos.' : 'No hay facturación cargada en este período.'));
+  return caja((B.gasto / B.fact * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %', ex(`${formatPrice(B.gasto)} de gastos sobre ${formatPrice(B.fact)} facturados: facturas propias y ventas de Mercado Libre, con IVA.`)
+    + (varios ? ex(`Calculado sobre ${B.n} ${B.n === 1 ? 'mes que tiene' : 'meses que tienen'} gastos y facturación.`) : '')
+    + (varios && B.faltaML ? ex(`⚠️ ${B.faltaML} ${B.faltaML === 1 ? 'mes quedó' : 'meses quedaron'} afuera por datos incompletos de Mercado Libre. Se completan al abrir Resultados Mercado Libre con esos meses.`) : ''));
+}
 function gsRubTocar(el){ const k = el.dataset.k; if(gsRubAb.has(k)) gsRubAb.delete(k); else gsRubAb.add(k); gsPintarRubros(); const n = [...document.querySelectorAll('#gs-rub [data-k]')].find(x => x.dataset.k === k); if(n) n.focus({ preventScroll: true }); }
 function gsCambiarVista(v){ gsVista = v; try{ localStorage.setItem('gs_vista', v); }catch(e){} renderGastos(); }
 function gsSelectorVista(){ return `<div class="gsr-seg">${[['origen', 'Por origen'], ['rubro', 'Unificado por rubro']].map(([k, t]) => `<button type="button" aria-pressed="${gsVista === k}" class="${gsVista === k ? 'on' : ''}" onclick="gsCambiarVista('${k}')">${t}</button>`).join('')}</div>`; }
 function gsPintarRubros(){
   const box = document.getElementById('gs-rub'); if(!box || !gsRubD) return;
   const { R, tot, aviso, filtrado, enML } = gsRubD, mx = Math.max(1, ...R.map(r => r.v)), at = s => escaparHtml(s).replace(/"/g, '&quot;'), ancho = v => Math.max(0, v / mx * 100);
+  const rep = document.getElementById('gs-rep');
+  if(gsPuedeFact()){ if(!gsFactEst) gsCargarFact(); if(gsFactEst === 'ok') gsRubD.B = gsBase(gsRubD); }
+  if(rep) rep.innerHTML = gsRepresentaHTML();
+  const fT = gsFactEst === 'ok' && gsPuedeFact() && gsRubD.meses.length === 1 && gsRubD.B.n ? gsRubD.B.fact : 0, pf = v => { const p = v / fT * 100; return fT ? `<small>${p > 0 && p < 1 ? 'menos de 1' : Math.round(p)} % de la facturación</small>` : ''; };
   const pc = v => { const p = tot > 0 ? v / tot * 100 : 0; return (p > 0 && p < 1 ? 'menos de 1' : Math.round(p)) + ' % del total'; };
   const toca = (k, ab) => `role="button" tabindex="0" aria-expanded="${ab}" data-k="${at(k)}" onclick="gsRubTocar(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();gsRubTocar(this);}"`;
   const gastosDe = it => it.g.slice(0, 100).map(g => `<div class="gsr-l gsr-g" onclick="editarGasto('${g._id}')" title="Editar este gasto"><span>${new Date(g.fecha + 'T12:00:00').toLocaleDateString('es-AR')}${[g.quien, g.nota, g.medio].filter(Boolean).map(x => ' · ' + escaparHtml(x)).join('')}</span><span class="gsr-m">${formatPrice(+g.monto || 0)}</span></div>`).join('') + (it.g.length > 100 ? `<div class="gsr-l gsr-g"><span>Se muestran 100 de ${it.g.length}. El resto está en el detalle de los gastos.</span></div>` : '');
@@ -13517,16 +13556,17 @@ function gsPintarRubros(){
     <div class="gsr-ley"><span><i style="background:#D97A3A"></i>Gastos comerciales</span><span><i style="background:#8E6BB8"></i>Mercado Libre</span></div>
     ${enML ? `<div class="gsr-ley" style="color:#5b2a86;">Además cargó ${formatPrice(enML)} de cadetes Flex: ya están dentro de Mercado Libre, no se suman dos veces.</div>` : ''}
     ${R.map(r => { const kr = 'r:' + r.n, ab = gsRubAb.has(kr), unico = r.items.length === 1 && r.items[0].o === 'c';
-      return `<div class="gsr-r" ${toca(kr, ab)}><span class="gsr-f">${ab ? '▾' : '▸'}</span><span class="gsr-n">${escaparHtml(r.n)}</span><div class="gsr-b"><div style="width:${ancho(r.c)}%;background:#D97A3A"></div><div style="width:${ancho(r.m)}%;background:#8E6BB8"></div></div><span class="gsr-m"><b>${formatPrice(r.v)}</b><small>${pc(r.v)}</small></span></div>` +
+      return `<div class="gsr-r" ${toca(kr, ab)}><span class="gsr-f">${ab ? '▾' : '▸'}</span><span class="gsr-n">${escaparHtml(r.n)}</span><div class="gsr-b"><div style="width:${ancho(r.c)}%;background:#D97A3A"></div><div style="width:${ancho(r.m)}%;background:#8E6BB8"></div></div><span class="gsr-m"><b>${formatPrice(r.v)}</b><small>${pc(r.v)}</small>${pf(r.v)}</span></div>` +
       (!ab ? '' : `<div class="gsr-d">${unico ? gastosDe(r.items[0]) : r.items.map(it => { const ki = kr + '|' + it.k, ai = gsRubAb.has(ki), nom = it.o === 'c' && r.n === 'Impuestos' && it.k === 'impuesto' ? 'Impuestos cargados a mano' : it.n;
         return `<div class="gsr-l" ${it.g ? toca(ki, ai) + ' style="cursor:pointer;"' : ''}><span><i style="background:${it.o === 'c' ? '#D97A3A' : '#8E6BB8'}"></i>${it.g ? (ai ? '▾ ' : '▸ ') : ''}${escaparHtml(nom)} <small>· ${it.o === 'c' ? 'gasto comercial' : 'Mercado Libre'}</small></span><span class="gsr-m">${formatPrice(it.v)}</span></div>` + (ai && it.g ? gastosDe(it) : ''); }).join('')}</div>`); }).join('')}
-    ${aviso ? `<p class="note" style="text-align:left;margin:10px 0 0;">${aviso}</p>` : ''}</div>`;
+    ${aviso ? `<div class="gsr-ex">⚠️ ${aviso}</div>` : ''}</div>`;
 }
 async function abrirGastos(){
   mostrarPaso('step-gastos');
   try{ const d = await db.collection('config').doc('ml_egresos').get(); mlEgresos = d.exists ? (d.data().m || {}) : {}; mlEgresosX = d.exists ? (d.data().x || {}) : {}; } catch(e){ mlEgresos = {}; mlEgresosX = {}; }
   document.getElementById('gs-lista').innerHTML = '<p class="empty-msg">Cargando…</p>';
   try{ await cargarGastos(); } catch(e){ document.getElementById('gs-lista').innerHTML = '<p class="empty-msg">No se pudo cargar: ' + escaparHtml(e.message) + '</p>'; return; }
+  if(gsFactEst !== 'cargando') gsFactEst = '';
   limpiarGasto();
   const meses = [...new Set(gastos.map(g => String(g.fecha).slice(0, 7)))].sort().reverse();
   const hoyM = new Date().toISOString().slice(0, 7); if(!meses.includes(hoyM)) meses.unshift(hoyM);
@@ -13693,8 +13733,13 @@ function renderGastos(){
       if(gsVista === 'rubro'){
         const ME = conML.length ? sumar(mlEgresos, conML) : null, X = conML.length > sinSep.length ? sumar(mlEgresosX, conML) : null;
         const R = gsArmarRubros(L, ME, X, !!fc), t = R.reduce((a, r) => a + r.v, 0), tc = R.reduce((a, r) => a + r.c, 0), tm = R.reduce((a, r) => a + r.m, 0);
-        gsRubD = { R, tot: t, enML: totML, filtrado: !!fc, aviso: !conML.length ? 'No hay reportes de Mercado Libre cargados para este mes (se cargan en Resultados ML).' : sinSep.length ? `En ${mes ? 'este mes' : 'algunos meses'}, Impuestos incluye también envíos de devoluciones y otros cargos de Mercado Libre. Para separarlos, abra Resultados Mercado Libre con ${mes ? 'ese mes' : 'esos meses'} una vez.` : '' };
-        caja.innerHTML = gsSelectorVista() + '<div id="gs-rub"></div>' + `<div style="background:#3D2B4E;color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;"><b>${fc ? 'Total del rubro' : 'Total de egresos'}</b><span style="text-align:right;"><b style="font-size:1.3rem;white-space:nowrap;">${formatPrice(t)}</b><small style="display:block;opacity:.8;font-size:.75rem;">gastos ${formatPrice(tc)} + Mercado Libre ${formatPrice(tm)}</small></span></div>`;
+        const egr = {}, porMes = {}, todosG = (gastos || []).filter(g => !g.enML && g.fecha);
+        const mesesB = mes ? [mes] : [...new Set([...todosG.map(g => String(g.fecha).slice(0, 7)), ...conML])].sort();
+        mesesB.forEach(m => { const E = (mlEgresos || {})[m]; egr[m] = { c: 0, m: E ? Object.values(E).reduce((a, v) => a + (v > 0 ? v : 0), 0) : 0, ml: !!E }; });
+        todosG.forEach(g => { const e = egr[String(g.fecha).slice(0, 7)]; if(e) e.c += +g.monto || 0; });
+        if(!mes && fc) mesesB.forEach(m => { porMes[m] = gsArmarRubros(L.filter(g => String(g.fecha).startsWith(m)), (mlEgresos || {})[m], (mlEgresosX || {})[m], true).reduce((a, r) => a + r.v, 0); });
+        gsRubD = { R, meses: mesesB, egr, porMes, tot: t, enML: totML, filtrado: !!fc, aviso: !conML.length ? 'No hay reportes de Mercado Libre cargados para este mes (se cargan en Resultados ML).' : sinSep.length ? `En ${mes ? 'este mes' : 'algunos meses'}, Impuestos incluye también envíos de devoluciones y otros cargos de Mercado Libre. Para separarlos, abra Resultados Mercado Libre con ${mes ? 'ese mes' : 'esos meses'} una vez.` : '' };
+        caja.innerHTML = gsSelectorVista() + '<div id="gs-rub"></div>' + `<div style="background:#3D2B4E;color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;"><b>${fc ? 'Total del rubro' : 'Total de egresos'}</b><span style="text-align:right;"><b style="font-size:1.3rem;white-space:nowrap;">${formatPrice(t)}</b><small style="display:block;opacity:.8;font-size:.75rem;">gastos ${formatPrice(tc)} + Mercado Libre ${formatPrice(tm)}</small></span></div><div id="gs-rep"></div>`;
         gsPintarRubros();
       } else caja.innerHTML = gsSelectorVista() + caja.innerHTML;
     } }
@@ -24134,7 +24179,7 @@ sesionLista.then(() => cargarCategoriasCfg()).then(() => Promise.all([cargarFoto
 // ===== Aviso de version nueva =====
 // El navegador a veces sigue mostrando la version vieja de la pagina. Cada 3 minutos (y al volver a la
 // pestaña) se compara esta version con la publicada; si cambio, aparece un aviso para recargar.
-const APP_VERSION = '2026-12-31-v530';
+const APP_VERSION = '2026-12-31-v531';
 async function revisarVersionNueva(){
   try{
     const r = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' });
